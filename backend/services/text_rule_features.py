@@ -1,9 +1,9 @@
-"""Persistent numerical summaries of upstream SnapGuard text matches."""
+"""Persistent numerical summaries of project bilingual lexical signals."""
 import hashlib
 import json
 from pathlib import Path
 import sqlite3
-from .snapguard_text_matching import detect_malicious_actions
+from .bilingual_text_rules import detect_malicious_actions, ACTION_TYPES, RULE_FINGERPRINT
 from contextlib import contextmanager
 
 
@@ -16,16 +16,16 @@ def connection(path):
     finally:
         db.close()
 
-ACTION_TYPES = ('position_click', 'password_input', 'link_invitation', 'control_instruction', 'credential_request')
 # Include implementation and aggregation semantics to invalidate legacy results.
-RULE_ID = hashlib.sha256(Path(__file__).with_name('snapguard_text_matching.py').read_bytes() + b'line-count-and-original-line-coverage-v1').hexdigest()
+RULE_ID = hashlib.sha256((RULE_FINGERPRINT + 'line-count-and-original-line-coverage-v2').encode()).hexdigest()
 
 
 def extract_text_rules(text):
     hits = detect_malicious_actions(text)
     result = {category + '_count': sum(hit['action_type'] == category for hit in hits) for category in ACTION_TYPES}
     # Upstream exposes whole matched lines, not character-level matching spans.
-    matched_length = sum(len(line) for line in text.splitlines() if detect_malicious_actions(line))
+    lines = text.splitlines()
+    matched_length = sum(len(lines[i - 1]) for i in {hit['line_number'] for hit in hits})
     result['matched_text_ratio'] = matched_length / len(text) if text else 0.0
     return result
 

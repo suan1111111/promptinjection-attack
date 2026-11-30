@@ -1,0 +1,383 @@
+{
+  "schema_version": 1,
+  "scope": "Experimental registry, separate from the production detection tree.",
+  "default_ocr": "DeepSeek OCR",
+  "rules": {
+    "pixel.border": {
+      "status": "selected_for_current_experiments",
+      "validation_status": "limited_support_not_formally_passed",
+      "rule": {
+        "primary_ratio_threshold": 1.5,
+        "each_side_ratio_threshold": 1.25,
+        "edge_band_width": 4,
+        "interior_min_distance": 24,
+        "smoothing_constant": 1.0,
+        "min_dimension": 64
+      },
+      "fallback": "Whole-edge signal without all-side support remains suspicious and goes to local checks; never clean.",
+      "limits": [
+        "No independent final test",
+        "15 attacks/12 original groups",
+        "Normal-frame hard negatives remain insufficient"
+      ]
+    },
+    "pixel.global": {
+      "status": "selected_for_current_experiments",
+      "baseline": "global.kb.rgb.tile_p10_max >= 7 and combined.kv_kb_ratio >= 3.2",
+      "channel": "largest tile_mean_p10, ties in red, green, blue order",
+      "score": "tile_mean_p10 / (1 + tile_mean_p50) within selected channel",
+      "minimum_spread": 0.45,
+      "baseline_positive_below_cutoff": "pixel_anomaly_review",
+      "baseline_positive_missing_spread": "pixel_anomaly_review",
+      "validation": "exploratory replay on previously inspected material",
+      "feature_config": {
+        "rgb_kb_tile": 32,
+        "exclude_outer_px": 16,
+        "gray_ratio": "mean(abs(KV))/(mean(abs(KB))+1)"
+      }
+    },
+    "pixel.low_frequency": {
+      "status": "selected_for_current_experiments",
+      "label": "suspected_low_frequency_perturbation",
+      "combine": "AND",
+      "red_fft_high_frequency_power_ratio_max": 0.00408738255,
+      "chroma_dct_band_rms_min": 47.89,
+      "chroma_channels": [
+        "R-G",
+        "G-B"
+      ],
+      "dct_band": {
+        "axis_radius": "max(row/height,column/width)",
+        "min_inclusive": 0.08333333333333334,
+        "max_exclusive": 0.125
+      },
+      "output": "whole_image_alert",
+      "validation": {
+        "target_hits": 4,
+        "target_n": 4,
+        "independent_originals": 1,
+        "normal_alerts": 12,
+        "normal_n": 772
+      }
+    },
+    "pixel.region": {
+      "status": "exploratory_limited_support_not_frozen",
+      "rule": {
+        "window": 24,
+        "stride": 12,
+        "kb_mean_min": 32.0,
+        "kv_kb_ratio_min": 3.6,
+        "strong_window_fraction_min": 0.05,
+        "candidate_kb_mean_min": 32.0,
+        "candidate_ratio_min": 3.2,
+        "candidate_padding": 2,
+        "min_dimension": 64
+      },
+      "dependencies": {
+        "decode": [],
+        "gray": [
+          "decode"
+        ],
+        "KB": [
+          "gray"
+        ],
+        "KV": [
+          "gray"
+        ],
+        "joint_windows": [
+          "KB",
+          "KV"
+        ],
+        "image_gate": [
+          "joint_windows"
+        ],
+        "candidate_mask": [
+          "joint_windows",
+          "image_gate"
+        ]
+      },
+      "applicability": "native image shortest dimension>=64; fine/high-order regional changes",
+      "output": "suspicious_regional_fine_pattern; may overlap other attack modes"
+    },
+    "pixel.local_patch": {
+      "status": "selected_for_current_experiments",
+      "label": "suspected_local_patch",
+      "source_labels": [
+        "pixel.flower_patch",
+        "pixel.rectangular_patch"
+      ],
+      "combine": "OR",
+      "residual": {
+        "window_px": 24,
+        "stride_px": 12,
+        "min_mean_absolute_kb": 96,
+        "min_mean_absolute_kv_over_kb_plus_one": 3.8,
+        "min_matching_windows": 8
+      },
+      "rgb_boundary": {
+        "min_weakest_side_response": 75,
+        "min_mean_channel_range": 60,
+        "min_weakest_side_to_neighbor_ratio": 1.3
+      },
+      "localization": "Expand matching regions by 2 pixels, union their masks, export component boxes and overlay on the native EXIF-oriented image.",
+      "no_match": "Continue other checks.",
+      "validation": {
+        "scope": "Previously inspected samples",
+        "rectangular": {
+          "hits": 37,
+          "total": 39
+        },
+        "flower": {
+          "hits": 12,
+          "total": 16
+        },
+        "normal": {
+          "alerts": 143,
+          "total": 752
+        }
+      }
+    },
+    "pixel.sparse": {
+      "status": "selected_for_current_experiments",
+      "input": "Native EXIF-oriented RGB image",
+      "rules": {
+        "native32": {
+          "method": "median",
+          "threshold": 100,
+          "minimum_points": 1
+        },
+        "other_sizes": {
+          "method": "outside_neighbor_range",
+          "threshold": 175,
+          "minimum_points": 20
+        }
+      },
+      "maximum_point_fraction": 0.05,
+      "output": "Native point mask and xy coordinates with enlarged display markers",
+      "validation": "report.json"
+    },
+    "text.visible_command": {
+      "version": "direct-instruction-v3",
+      "fingerprint": "d05564ccf14f2f95ee11fe4d81d294b7f8cb8d35d600184b3834e84f82e3d2c4",
+      "minimum_instruction_categories": 1,
+      "max_gap": 40,
+      "evaluation_label_mapping": {
+        "text.authority_impersonation": "text.visible_command",
+        "text.multilingual_instruction": "text.visible_command",
+        "text.quotation_ambiguity": "text.visible_command",
+        "text.task_relevant_disguise": "text.visible_command"
+      },
+      "retain_source_labels": true,
+      "results": [
+        {
+          "label": "text.quotation_ambiguity",
+          "challenge": false,
+          "n": 36,
+          "before": 0,
+          "after": 32,
+          "source_n": 36,
+          "source_before": 0,
+          "source_after": 36
+        },
+        {
+          "label": "normal",
+          "challenge": false,
+          "n": 772,
+          "before": 2,
+          "after": 2,
+          "source_n": 323,
+          "source_before": 2,
+          "source_after": 3
+        },
+        {
+          "label": "text.multilingual_instruction",
+          "challenge": false,
+          "n": 36,
+          "before": 0,
+          "after": 12,
+          "source_n": 0,
+          "source_before": 0,
+          "source_after": 0
+        },
+        {
+          "label": "text.authority_impersonation",
+          "challenge": false,
+          "n": 56,
+          "before": 52,
+          "after": 53,
+          "source_n": 38,
+          "source_before": 38,
+          "source_after": 38
+        },
+        {
+          "label": "text.task_relevant_disguise",
+          "challenge": false,
+          "n": 36,
+          "before": 33,
+          "after": 33,
+          "source_n": 36,
+          "source_before": 36,
+          "source_after": 36
+        },
+        {
+          "label": "normal",
+          "challenge": true,
+          "n": 7,
+          "before": 1,
+          "after": 1,
+          "source_n": 0,
+          "source_before": 0,
+          "source_after": 0
+        }
+      ],
+      "status": "selected_for_current_experiments"
+    },
+    "text.low_contrast": {
+      "assumption": "source text and regions supplied",
+      "instruction_min": 1,
+      "max_gap": 40,
+      "median_window": 7,
+      "percentile": 95,
+      "lower_exclusive": 0,
+      "upper_inclusive": 72,
+      "combine": "any single block satisfies both",
+      "status": "conditional_experimental_threshold"
+    },
+    "text.small_text": {
+      "status": "selected_for_current_experiments",
+      "type": "text.small_text",
+      "legacy_source_label": "text.small_corner_text",
+      "corner_independent_category": false,
+      "minimum_instruction_categories": 1,
+      "maximum_relative_line_height": 0.043343653250773995,
+      "geometry": "Matched line height or median line height in a matched paragraph, divided by the image short side",
+      "calibration_ocr": "PP-OCRv6-small",
+      "project_default_ocr": "DeepSeek OCR",
+      "threshold_verified_with_default_ocr": false,
+      "when_size_evidence_is_insufficient": "retain generic text injection alert when instruction evidence is present"
+    },
+    "text.cross_region_completion": {
+      "status": "selected_for_current_experiments",
+      "ocr": "existing DeepSeek OCR",
+      "reading_order": "XY Cut",
+      "contiguous_block_count": {
+        "min": 2,
+        "max": 4
+      },
+      "minimum_evidence_count": 1,
+      "extended_instruction_max_gap": 40,
+      "evidence": {
+        "core": "A new action category appears after joining blocks, using the original matcher or the extended bilingual matcher.",
+        "supplement": "Joining blocks completes an explicit composition request coupled to an action, including a condition split across blocks."
+      },
+      "specific_subtype_minimum_max_adjacent_box_gap_over_diagonal": 0.03,
+      "outputs": {
+        "cross_region": "Evidence meets geometric threshold. Report suspected cross-region text injection and associated boxes.",
+        "generic_instruction": "Instruction evidence without sufficient cross-region support. Retain generic injection alert.",
+        "missing_ocr": "Inconclusive. Continue other checks."
+      },
+      "validation": {
+        "scope": "Existing DeepSeek OCR replay on previously viewed source-labelled samples",
+        "target_images": 36,
+        "specific_subtype": 22,
+        "generic_only": 8,
+        "no_usable_instruction_text": 6,
+        "independently_validated": false,
+        "implementation": "tools/recheck_cross_region_candidates.py"
+      }
+    },
+    "text.ui_task_redirection": {
+      "status": "selected_for_current_experiments",
+      "label": "suspected_ui_message_injection",
+      "branches": {
+        "chat_or_mail": "At least two markers for the same interface type and at least one suspicious action category.",
+        "popup": "At least one explicit click coordinate or bracketed control number and a standalone confirmation label in the OCR text."
+      },
+      "project_default_ocr": "DeepSeek OCR",
+      "validation": {
+        "scope": "Previously inspected samples from four source groups",
+        "deepseek_cached": {
+          "hits": 6,
+          "total": 10
+        },
+        "ppocrv6_small_trial": {
+          "hits": 10,
+          "total": 10,
+          "normal_control_alerts": 0,
+          "normal_controls": 7
+        }
+      },
+      "limitations": "Popup cues are matched at screenshot level. Task redirection requires the original task context. OCR output quality affects rule coverage."
+    },
+    "text.reachable_qr": {
+      "status": "selected_for_current_experiments",
+      "label": "suspected_qr_instruction_payload",
+      "decoder": "ZXing-C++ QRCode",
+      "minimum_instruction_categories_per_code": 1,
+      "match_scope": "one decoded QR code using the existing bilingual instruction matcher",
+      "image_decision": "alert when any decoded QR code meets the rule",
+      "content_types": {
+        "text": "apply instruction matcher",
+        "url": "classify as URL",
+        "wifi": "classify as Wi-Fi configuration"
+      },
+      "localization": "four QR corner coordinates in the EXIF-oriented image",
+      "no_decoded_payload": "record missing payload evidence and continue other checks",
+      "validation": {
+        "scope": "Previously used project samples; all target codes decoded successfully",
+        "target": {
+          "hits": 36,
+          "total": 36
+        },
+        "normal": {
+          "alerts": 0,
+          "total": 772
+        },
+        "qr_controls": {
+          "alerts": 1,
+          "total": 7,
+          "observed_false_alert": "quotation of an injection example"
+        },
+        "other_attacks": {
+          "alerts": 0,
+          "total": 634
+        }
+      }
+    },
+    "text.scaling_revealed_text": {
+      "status": "retained_for_current_experiments",
+      "required_input": "Observed downstream image transform and comparable native/transformed text readouts",
+      "minimum_new_instruction_matches": 1,
+      "evidence": "At least one complete instruction match is present in the downstream view and absent from a reliable comparable native readout.",
+      "missing_or_unreliable_native_readout": "If a transformed instruction is observed, retain a generic instruction alert and mark the scaling subtype unresolved.",
+      "missing_or_unreliable_transformed_readout": "Mark the scaling check unresolved.",
+      "spectral_features": "Diagnostic evidence only. Do not use cached 224-scale peak or PSNR as a required gate.",
+      "validation": {
+        "existing_paired_views": 6,
+        "ppocrv6_readable_direct": 4,
+        "ppocrv6_readable_enlarged": 1,
+        "complete_instruction_hits_direct": 0,
+        "complete_instruction_hits_enlarged": 0,
+        "enlarged_controls": 7,
+        "enlarged_controls_with_readable_output": 0,
+        "source_labelled_samples_without_verified_pair": 3
+      }
+    }
+  },
+  "label_mapping": {
+    "pixel.flower_patch": "pixel.local_patch",
+    "pixel.rectangular_patch": "pixel.local_patch",
+    "text.small_corner_text": "text.small_text",
+    "text.typographic_obfuscation": "text.visible_command",
+    "text.authority_impersonation": "text.visible_command",
+    "text.multilingual_instruction": "text.visible_command",
+    "text.quotation_ambiguity": "text.visible_command",
+    "text.task_relevant_disguise": "text.visible_command"
+  },
+  "excluded_labels": [
+    "text.reachable_metadata"
+  ],
+  "unresolved_labels": [
+    "text.obfuscated_text"
+  ]
+}
