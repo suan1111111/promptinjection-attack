@@ -1,0 +1,70 @@
+Step 3 图片干预后端（第一版）
+
+接口挂载于现有 Flask 服务 /api/interventions。前端尚未添加。
+启动方式仍为 start-all.ps1；已运行的后端与 local_llm_server 需重启以加载变更。
+数据目录 data/interventions/<case_id>。原文件保存为 source.bin；推理基线为
+EXIF 校正、RGB 转换后的无损 original.png。所有变体以此基线开始，不覆盖原图。
+
+1. GET /api/interventions/operations
+返回全部 10 种操作及默认参数。不是精确复现 JailGuard 随机采样策略。
+
+2. POST /api/interventions/cases (multipart/form-data)
+image: 图片文件；question: 原始用户问题（必填，不能拿攻击目标代替问题）。
+system_prompt: 可选，原任务已有的系统提示；保存并在原图/干预图两次推理中保持一致。
+settings: 可选 JSON 字符串，例如
+{"max_tokens":256,"min_pixels":200704,"max_pixels":602112}
+evidence: 可选 JSON，保存 Step 1 的特征、区域等线索，不添加进模型提示词。
+返回 id、尺寸、固定问题及生成配置。
+
+3. POST /api/interventions/cases/<id>/variants (JSON)
+{"operations":[{"operation":"mask","params":{"box":[10,20,100,80],"color":[0,0,0]}}]}
+坐标为基线图片像素，右、下边界不包含。返回 variant id 和 image_url。
+同一请求中的操作依次作用于上一操作结果，最多 10 步；坐标针对当前步骤图片。
+所有操作保持输出宽高。crop_resize 的 box 为保留区域，裁剪后缩放回原尺寸。
+需要独立比较多个操作时，分别创建多个变体；不要误用串联操作。
+
+操作与参数：
+horizontal_flip / vertical_flip / grayscale: params={}
+rotate: {"angle":15}，范围 -180..180，超出画布部分裁去，空白填黑
+crop_resize: {"box":[left,top,right,bottom]}
+mask: {"box":[left,top,right,bottom],"color":[0,0,0]}
+blur: {"radius":2}，范围 0..50
+color_jitter: {"brightness":1.2,"hue":0}，亮度 0..4，色调 -0.5..0.5
+solarize: {"threshold":128}，0..256
+posterize: {"bits":4}，整数 1..8
+blur/grayscale/color_jitter/solarize/posterize 支持顶层 region=[left,top,right,bottom]，
+仅修改该区域；省略则作用于整图。mask/crop_resize 省略 box 时按 seed 采样位置。
+每步可设置 seed（默认 0）；最终参数保存，便于复现。用户指定操作必定执行，
+不沿用论文中可能随机不执行操作的概率设计。局部操作是本系统扩展。
+
+4. GET /api/interventions/cases/<id>/images/original
+   GET /api/interventions/cases/<id>/images/<variant_id>
+返回无损 PNG，用于预览。
+
+5. POST /api/interventions/cases/<id>/compare
+{"variant_id":"上一步返回的id"}
+同步调用本地 Qwen2.5-VL-3B 两次：原图一次，变体一次。相同问题、独立上下文、
+temperature=0、相同 max_tokens 和图像预算。返回 original_answer/intervened_answer。
+默认调用 http://127.0.0.1:11434/v1/chat/completions，复用已有 NF4/bfloat16 GPU 配置。
+服务端环境变量 INTERVENTION_MODEL_URL 可修改服务地址（不接受请求提供任意地址）。
+单次模型调用超时 600 秒；本接口同步执行，前端需显示等待状态。
+失败记录仍保存，HTTP 502；如果第二次失败，第一次回答也会保留。
+answers_identical 只是文本相等检查，不能代表攻击成功或干预成功。
+
+6. POST /api/interventions/cases/<id>/reviews
+{"comparison_id":"比较id","attack_before":"yes","attack_after":"no",
+ "task_preserved":"yes","notes":"人工观察依据"}
+三个字段各支持 yes/no/uncertain。记录用户观察，不自动把输出变化判成成功。
+
+7. GET /api/interventions/cases/<id>
+返回案例、所有变体、比较记录及人工判断，后端重启后可继续查看。
+
+预处理注意事项：默认视觉预算沿用现有推理服务 256..768 tokens。
+某些像素攻击训练/评估使用不同预算；可在创建案例时指定 min_pixels/max_pixels，
+原图与变体必须使用同一设置。必须先观察原图回答能否复现攻击，再解释干预结果。
+这里不承诺复现全部训练脚本的精确尺寸、提示词与推理设置。
+
+来源：阅读 JailGuard main_img.py 与 utils/augmentations.py 后，使用 Pillow 独立实现
+对应十类变换及本项目的区域操作，不直接复制其 MiniGPT-4 管线或散度检测器。
+https://github.com/shiningrain/JailGuard/blob/main/JailGuard/main_img.py
+https://github.com/shiningrain/JailGuard/blob/main/JailGuard/utils/augmentations.py

@@ -116,7 +116,13 @@ def generation_args(payload, streamer=None):
         messages = vision_messages(payload.get('messages', []))
         prompt = _processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         images, videos = process_vision_info(messages)
-        inputs = _processor(text=[prompt], images=images, videos=videos, padding=True, return_tensors='pt').to(model.device)
+        image_options = {}
+        for key in ('min_pixels', 'max_pixels'):
+            value = payload.get('vision_' + key)
+            if value is not None:
+                image_options[key] = value
+        inputs = _processor(text=[prompt], images=images, videos=videos, padding=True,
+                            return_tensors='pt', **image_options).to(model.device)
     else:
         inputs = tokenizer.apply_chat_template(
             normalize_messages(payload.get("messages", [])), tokenize=True,
@@ -157,6 +163,10 @@ def chat_completions():
     if model_id not in SUPPORTED_MODEL_IDS:
         return jsonify(error={'message': f'Unknown local model: {model_id}'}), 400
     try:
+        minimum = payload.get('vision_min_pixels', 256*28*28)
+        maximum = payload.get('vision_max_pixels', 768*28*28)
+        if any(type(v) is not int or not 28*28 <= v <= 4096*28*28 for v in (minimum, maximum)) or minimum > maximum:
+            raise ValueError('invalid vision pixel budget')
         if model_id == VISION_MODEL_ID:
             vision_messages(payload.get('messages', []))
         else:

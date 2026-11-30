@@ -63,6 +63,10 @@ def create_app(enable_ocr: bool = True, enable_whisper: bool = True):
     # 注册服务模块
     enabled_services = []
 
+    from services.intervention_api import intervention_bp
+    app.register_blueprint(intervention_bp)
+    enabled_services.append('ImageInterventions')
+
     from services.detection_api import detection_bp
     app.register_blueprint(detection_bp)
     enabled_services.append('DetectionCatalog')
