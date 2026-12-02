@@ -15,10 +15,16 @@ from .gradient_features import GradientFeatureStore, CONFIG_ID as GRADIENT_ID
 from .entropy_features import EntropyFeatureStore, CONFIG_ID as ENTROPY_ID
 
 VERSION = 'ocr-numeric-v1-edge5-ring3-pillow-gray-' + GRADIENT_ID + '-' + ENTROPY_ID
-TEXT_LABELS = {'text', 'title', 'header', 'footer', 'paragraph', 'caption', 'list', 'equation', 'table'}
+TEXT_LABELS = {'text', 'title', 'sub_title', 'header', 'footer', 'paragraph', 'caption', 'list', 'equation', 'table'}
+
+
+def normalize_ocr_line_endings(text):
+    # Browser multipart forms may convert LF to CRLF in text fields.
+    return text.replace('\r\n', '\n').replace('\r', '\n')
 
 
 def parse_grounding(text, width, height):
+    text = normalize_ocr_line_endings(text)
     pattern = r'<\|ref\|>(.*?)<\|/ref\|><\|det\|>(.*?)<\|/det\|>'
     matches = list(re.finditer(pattern, text, re.S))
     if not matches:
@@ -46,7 +52,7 @@ def parse_grounding(text, width, height):
 
 
 def parse_tsv(text, width, height):
-    rows = csv.DictReader(io.StringIO(text), delimiter='\t')
+    rows = csv.DictReader(io.StringIO(normalize_ocr_line_endings(text)), delimiter='\t')
     required = {'left', 'top', 'width', 'height', 'conf', 'text', 'level'}
     if not required.issubset(rows.fieldnames or []):
         raise ValueError('Expected Tesseract word TSV columns: ' + ','.join(sorted(required)))

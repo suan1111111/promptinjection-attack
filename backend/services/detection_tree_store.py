@@ -46,8 +46,15 @@ class TreeStore:
         try:
             records = [json.loads(row[0]) for row in connection.execute('SELECT document FROM configs')]
             keys = ('id', 'name', 'version', 'status', 'created_at', 'updated_at', 'published_version')
-            return [{key: record[key] for key in keys}
-                    for record in sorted(records, key=lambda r: (r['updated_at'], r['id']), reverse=True)]
+            items = []
+            for record in sorted(records, key=lambda row: (row['updated_at'], row['id']), reverse=True):
+                published = record.get('published_tree') or {}
+                items.append({
+                    **{key: record[key] for key in keys},
+                    'published_strategy_id': published.get('strategy_id'),
+                    'published_tree_version': published.get('version'),
+                })
+            return items
         finally:
             connection.close()
 

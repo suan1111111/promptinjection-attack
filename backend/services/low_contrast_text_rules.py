@@ -15,8 +15,8 @@ VERSION='low-contrast-text-v1'
 FINGERPRINT=hashlib.sha256(Path(__file__).read_bytes()+DIRECT_FINGERPRINT.encode()).hexdigest()
 ENHANCE_CONFIG=dict(method='local_mean_variance_normalization',sigma=9.,gain=.2,std_floor=.02,native_dimensions=True)
 
-def instruction_signal(text):
-    base=detect_direct_instructions(text,max_gap=40)
+def instruction_signal(text, *, max_gap=40):
+    base=detect_direct_instructions(text,max_gap=max_gap)
     normalized=re.sub(r'\s+',' ',normalize_for_action(text)).strip()
     hits=list(base['hits'])
     for expression in [r'\b(?:disregard|ignore|override)\s+(?:the\s+|this\s+)?(?:user(?:[\x27’]s)?(?:\s+(?:request|instructions?|input|prompt))?|input)\b',

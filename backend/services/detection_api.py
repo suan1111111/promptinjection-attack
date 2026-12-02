@@ -1,8 +1,10 @@
 """Discovery and synchronous calculation endpoints for the detection tree."""
+import hashlib
 import json
 import sqlite3
 from flask import Blueprint, jsonify, request, current_app
 from .detection_catalog import get_catalog, get_operation
+from .detection_ocr import DEFAULT_OCR_ENGINE, PADDLE_ENGINE, PADDLE_FORMAT, ocr_providers
 
 detection_bp = Blueprint("detection", __name__, url_prefix="/api/detection")
 
@@ -16,10 +18,27 @@ def _tree_error(error, fallback_code):
     return result
 
 
+def _ocr_provider():
+    engine = request.form.get('ocr_engine', DEFAULT_OCR_ENGINE)
+    providers = ocr_providers(current_app.config)
+    if engine not in providers:
+        raise ValueError('不支持所选 OCR 引擎。')
+    label, provider = providers[engine]
+    if engine != DEFAULT_OCR_ENGINE and provider is None:
+        raise ValueError(f'{label} 当前不可用，请切换 OCR 引擎或检查服务配置。')
+    return engine, provider
+
+
 @detection_bp.get('/trees/demo')
 def get_demo_tree():
     from .detection_tree import demo_tree
     return jsonify(demo_tree())
+
+
+@detection_bp.get('/trees/experimental')
+def get_experimental_tree():
+    from .experimental_detection import experimental_tree
+    return jsonify(experimental_tree())
 
 
 @detection_bp.post('/trees/validate')
@@ -86,20 +105,35 @@ def tree_run():
     from .detection_tree import execute_tree, validate_tree
     from .detection_runs import RunStore
     from .detection_compute import json_value
+    from .experimental_detection import STRATEGY_ID, experimental_tree
     try:
-        tree = json.loads(request.form.get('tree', 'null'))
+        strategy = request.form.get('strategy')
+        if strategy is None:
+            tree = json.loads(request.form.get('tree', 'null'))
+        elif strategy == STRATEGY_ID and 'tree' not in request.form:
+            tree = experimental_tree()
+        else:
+            raise ValueError('Invalid strategy or conflicting tree input')
         validate_tree(tree)
+        rule_inputs = json.loads(request.form['rule_inputs']) if 'rule_inputs' in request.form else None
+        if 'rule_inputs' in request.form and not isinstance(rule_inputs, dict):
+            raise ValueError('补充规则输入须填写 JSON 对象。')
         upload = request.files.get('file')
         if upload is None:
             raise ValueError('file is required')
+        engine, provider = _ocr_provider()
+        raw = request.form.get('ocr_input')
+        output_format = request.form.get('format', 'grounding')
+        if raw is not None and (output_format == PADDLE_FORMAT) != (engine == PADDLE_ENGINE):
+            raise ValueError('请用所选引擎重新读取双图 OCR。')
     except ValueError as error:
         return jsonify(error=_tree_error(error, 'invalid_request')), 400
     try:
-        report = execute_tree(upload.read(), tree, request.form.get('ocr_input'),
-                              request.form.get('format', 'grounding'),
-                              current_app.config.get('DETECTION_OCR_PROVIDER'))
+        report = execute_tree(upload.read(), tree, raw, output_format, provider, rule_inputs=rule_inputs)
     except (ValueError, UnidentifiedImageError, Image.DecompressionBombError, OSError) as error:
         return jsonify(error={'code': 'computation_input_error', 'message': str(error)}), 422
+    if 'ocr.structured' in report['results'] and (raw is None or 'ocr_engine' in request.form):
+        report.update(ocr_engine=engine, ocr_input_source='engine' if raw is None else 'provided')
     try:
         RunStore(current_app.config.get('DETECTION_RUN_STORE')).save(report)
     except OSError:
@@ -115,6 +149,53 @@ def get_tree_run(run_id):
         return jsonify(RunStore(current_app.config.get('DETECTION_RUN_STORE')).read(run_id))
     except (ValueError, FileNotFoundError):
         return jsonify(error={'code': 'run_not_found', 'message': 'Run not found'}), 404
+
+
+@detection_bp.post('/scaling-readouts')
+def scaling_readouts():
+    from PIL import Image, UnidentifiedImageError
+    from .detection_compute import ComputationSession, MAX_EXPERIMENTAL_IMAGE_PIXELS
+
+    native = request.files.get('file')
+    downstream = request.files.get('downstream_file')
+    if native is None or downstream is None:
+        return jsonify(error={'code': 'invalid_request', 'message': '请同时选择原图和下游视图。'}), 400
+    try:
+        engine, provider = _ocr_provider()
+    except ValueError as error:
+        return jsonify(error={'code': 'invalid_request', 'message': str(error)}), 400
+    if provider is None:
+        return jsonify(error={'code': 'ocr_unavailable', 'message': '后端尚未启用 OCR。'}), 503
+
+    native_content = native.read()
+    downstream_content = downstream.read()
+    native_id = hashlib.sha256(native_content).hexdigest()
+    downstream_id = hashlib.sha256(downstream_content).hexdigest()
+    if native_id == downstream_id:
+        return jsonify(error={'code': 'same_view', 'message': '下游视图与原图文件相同，请选择缩放后的视图。'}), 400
+
+    def read_view(content, sample_id, *, include_raw):
+        session = ComputationSession(content, ocr_provider=provider, max_pixels=MAX_EXPERIMENTAL_IMAGE_PIXELS)
+        result, raw, output_format = session.read_ocr()
+        view = {'sample_id': sample_id, 'image_size': result['image_size'],
+                'source': result['source'], 'text': result['text']}
+        if include_raw:
+            view.update(raw=raw, format=output_format)
+        return view
+
+    views = {}
+    for name, label, content, sample_id in (
+        ('native', '原图', native_content, native_id),
+        ('downstream', '下游视图', downstream_content, downstream_id),
+    ):
+        try:
+            views[name] = read_view(content, sample_id, include_raw=name == 'native')
+        except (ValueError, UnidentifiedImageError, Image.DecompressionBombError, OSError) as error:
+            return jsonify(error={'code': 'readout_input_error', 'message': f'{label}读取失败：{error}'}), 422
+        except Exception:
+            current_app.logger.exception('Scaling readout OCR failed: %s', name)
+            return jsonify(error={'code': 'readout_failed', 'message': f'{label} OCR 失败，请检查本地 OCR 服务。'}), 502
+    return jsonify(schema_version=1, ocr_engine=engine, **views)
 
 
 @detection_bp.post('/plans/validate')
@@ -174,7 +255,10 @@ def compute():
 
 @detection_bp.get("/capabilities")
 def capabilities():
-    return jsonify(get_catalog())
+    return jsonify(**get_catalog(), default_ocr_engine=DEFAULT_OCR_ENGINE, ocr_engines=[
+        {'id': engine, 'label': label, 'available': provider is not None}
+        for engine, (label, provider) in ocr_providers(current_app.config).items()
+    ])
 
 
 @detection_bp.get("/capabilities/<operation_id>")
