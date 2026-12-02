@@ -749,6 +749,7 @@ export default function AgentPage() {
             <PlusOutlined className={styles.newBtnIcon} />
             <span>New chat</span>
           </button>
+          <a className={styles.securityLink} href="/image-security">图像安全分析</a>
         </div>
         {/* 无痕模式提示（中文注释） */}
         <PrivacyModeIndicator />
