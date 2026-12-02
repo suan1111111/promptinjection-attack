@@ -72,6 +72,7 @@ def operations():
 @intervention_bp.post('/cases')
 def create_case():
     upload = request.files.get('image')
+    run_id = request.form.get('detection_run_id')
     question = request.form.get('question', '').strip()
     system_prompt = request.form.get('system_prompt', '')
     if len(system_prompt) > 16000:
@@ -87,7 +88,12 @@ def create_case():
                 raise ValueError('image exceeds 16 megapixels')
             if getattr(source, 'n_frames', 1) != 1:
                 raise ValueError('animated/multipage images are not supported')
-            image = ImageOps.exif_transpose(source).convert('RGB')
+            oriented = ImageOps.exif_transpose(source)
+            if run_id is None:
+                image = oriented.convert('RGB')
+            else:
+                rgba = oriented.convert('RGBA')
+                image = Image.alpha_composite(Image.new('RGBA', rgba.size, 'white'), rgba).convert('RGB')
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
         raise ValueError('invalid image') from error
     settings = json.loads(request.form.get('settings', '{}'))
@@ -101,15 +107,24 @@ def create_case():
     }
     if settings['min_pixels'] > settings['max_pixels']:
         raise ValueError('min_pixels must not exceed max_pixels')
-    evidence = json.loads(request.form.get('evidence', '{}'))
+    if run_id is None:
+        evidence = json.loads(request.form.get('evidence', '{}'))
+    else:
+        if 'evidence' in request.form:
+            raise ValueError('detection_run_id and evidence cannot be combined')
+        from services.intervention_evidence import detection_evidence
+        evidence = detection_evidence(run_id, raw, image.size, current_app.config.get('DETECTION_RUN_STORE'))
     case_id = uuid.uuid4().hex
     directory = root() / case_id
     directory.mkdir()
     (directory / 'source.bin').write_bytes(raw)
     image.save(directory / 'original.png')
+    normalization = 'EXIF transpose, RGB, lossless PNG'
+    if run_id is not None:
+        normalization = 'EXIF transpose, alpha on white, RGB, lossless PNG'
     record = {'id': case_id, 'question': question, 'system_prompt': system_prompt, 'model': MODEL, 'settings': settings,
               'evidence': evidence, 'width': image.width, 'height': image.height,
-              'created_at': time.time(), 'normalization': 'EXIF transpose, RGB, lossless PNG'}
+              'created_at': time.time(), 'normalization': normalization}
     write_json(directory / 'case.json', record)
     return jsonify(record), 201
 

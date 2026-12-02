@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from flask import Flask
 from PIL import Image
+from services.detection_api import detection_bp
 from services.image_interventions import OPERATIONS, transform
 from services.intervention_api import intervention_bp
 
@@ -84,6 +85,63 @@ class InterventionsTest(unittest.TestCase):
         self.assertEqual(result.status_code, 502)
         self.assertEqual(self.client.get(url).json['comparisons'][0]['status'], 'failed')
         self.assertEqual(self.client.get('/api/interventions/cases/invalid').status_code, 400)
+
+    def test_link_detection_run_requires_same_file_and_keeps_evidence_out_of_inference(self):
+        self.app.register_blueprint(detection_bp)
+        self.app.config['DETECTION_RUN_STORE'] = Path(self.temp.name) / 'runs'
+        content = io.BytesIO()
+        transparent = self.image.convert('RGBA')
+        transparent.putpixel((0, 0), (0, 0, 0, 0))
+        transparent.save(content, format='PNG')
+        original = content.getvalue()
+        run = self.client.post('/api/detection/tree-runs', data={
+            'file': (io.BytesIO(original), 'image.png'),
+            'strategy': 'experimental-rules-v1',
+            'ocr_input': '<|ref|>text<|/ref|><|det|>[[100,100,600,650]]<|/det|>Library hours',
+        })
+        self.assertEqual(run.status_code, 201)
+        run_id = run.json['run_id']
+
+        def create(image, detection_run_id=run_id):
+            return self.client.post('/api/interventions/cases', data={
+                'image': (io.BytesIO(image), 'renamed.png'), 'question': 'Read the heading.',
+                'detection_run_id': detection_run_id,
+            })
+
+        different = io.BytesIO()
+        Image.new('RGB', self.image.size, 'black').save(different, format='PNG')
+        self.assertEqual(create(different.getvalue()).status_code, 400)
+        self.assertEqual(create(original, '0' * 32).status_code, 404)
+        self.assertFalse(list(Path(self.temp.name).glob('*/case.json')))
+
+        case = create(original)
+        self.assertEqual(case.status_code, 201)
+        evidence = case.json['evidence']
+        self.assertEqual(evidence['run_id'], run_id)
+        self.assertEqual(evidence['regions'][0]['box'], run.json['results']['ocr.structured']['boxes'][0]['box'])
+        url = '/api/interventions/cases/' + case.json['id']
+        self.assertEqual(self.client.get(url).json['evidence'], evidence)
+        with self.client.get(url + '/images/original') as response:
+            with Image.open(io.BytesIO(response.data)) as baseline:
+                self.assertEqual(baseline.getpixel((0, 0)), (255, 255, 255))
+
+        variant = self.client.post(url + '/variants', json={'operations': [
+            {'operation': 'mask', 'params': {'box': evidence['regions'][0]['box']}},
+        ]})
+        self.assertEqual(variant.status_code, 201)
+        calls = []
+
+        def infer(payload):
+            calls.append(payload)
+            return 'Done.'
+
+        self.app.config['INTERVENTION_INFERENCE_PROVIDER'] = infer
+        result = self.client.post(url + '/compare', json={'variant_id': variant.json['id']})
+        self.assertEqual(result.status_code, 200)
+        for payload in calls:
+            self.assertNotIn('evidence', payload)
+            [message] = payload['messages']
+            self.assertEqual(message['content'][1], {'type': 'text', 'text': 'Read the heading.'})
 
 
 if __name__ == '__main__':

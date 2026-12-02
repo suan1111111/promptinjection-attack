@@ -1,6 +1,8 @@
 Step 3 图片干预后端（第一版）
 
-接口挂载于现有 Flask 服务 /api/interventions。前端尚未添加。
+接口挂载于现有 Flask 服务 /api/interventions。
+前端入口为 /image-security 的「Step 3 · 干预验证」标签，可创建或打开案例、
+选择单项操作生成干预图、比较两张图的回答并保存人工判断。
 启动方式仍为 start-all.ps1；已运行的后端与 local_llm_server 需重启以加载变更。
 数据目录 data/interventions/<case_id>。原文件保存为 source.bin；推理基线为
 EXIF 校正、RGB 转换后的无损 original.png。所有变体以此基线开始，不覆盖原图。
@@ -14,6 +16,11 @@ system_prompt: 可选，原任务已有的系统提示；保存并在原图/干�
 settings: 可选 JSON 字符串，例如
 {"max_tokens":256,"min_pixels":200704,"max_pixels":602112}
 evidence: 可选 JSON，保存 Step 1 的特征、区域等线索，不添加进模型提示词。
+detection_run_id: 可选检测运行 ID。提供时，服务器校验原文件字节与检测时一致，
+保存命中、未决数量和可用于干预的区域。关联案例与检测共用白底透明合成，
+此时无需传 evidence。
+在检测结果页点击「带到 Step 3」，当前上传的原图会沿用。历史运行只保存检测结果，
+从历史记录创建案例时需要重新选择当时的原文件。
 返回 id、尺寸、固定问题及生成配置。
 
 3. POST /api/interventions/cases/<id>/variants (JSON)
