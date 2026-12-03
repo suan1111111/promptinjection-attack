@@ -51,6 +51,19 @@
     flex-shrink: 0;
 }
 
+.securityLink {
+    display: block;
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: var(--border-radius-sm);
+    color: var(--color-text-primary);
+}
+
+.securityLink:hover {
+    background: var(--color-bg-tertiary);
+    text-decoration: none;
+}
+
 .newBtn {
     width: 100%;
     background: #cbd5e1;

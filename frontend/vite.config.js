@@ -23,7 +23,11 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: true, // 允许所有主机 (Cloudflare Tunnel / Tailscale)
     proxy: {
-      // Detection tree metadata and future execution endpoints.
+      '/api/interventions': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+        secure: false
+      },
       '/api/detection': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,

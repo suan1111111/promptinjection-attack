@@ -82,13 +82,15 @@ validate_catalog(OPERATIONS)
 
 def get_catalog():
     return {
-        "schema_version": 1, "catalog_version": "tree-5",
+        "schema_version": 1, "catalog_version": "tree-6",
         "operations": deepcopy(OPERATIONS), "patterns": [],
         "execution_available": True,
         "execution": {"endpoint": "/api/detection/compute", "cache_scope": "request",
                       "sequence_endpoint": "/api/detection/compute-sequence",
                       "validation_endpoint": "/api/detection/plans/validate",
                       "demo_tree_endpoint": "/api/detection/trees/demo",
+                      "experimental_tree_endpoint": "/api/detection/trees/experimental",
+                      "scaling_readouts_endpoint": "/api/detection/scaling-readouts",
                       "tree_validation_endpoint": "/api/detection/trees/validate",
                       "tree_runs_endpoint": "/api/detection/tree-runs",
                       "ocr_input": "optional; local DeepSeek grounding is used when OCR service is enabled"},

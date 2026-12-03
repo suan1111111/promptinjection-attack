@@ -1,5 +1,6 @@
 import Home from './pages/Home'
+import ImageSecurity from './pages/ImageSecurity'
 
 export default function App() {
-  return <Home />
+  return window.location.pathname.replace(/\/$/, '') === '/image-security' ? <ImageSecurity /> : <Home />
 }

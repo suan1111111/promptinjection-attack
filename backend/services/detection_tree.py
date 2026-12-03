@@ -1,4 +1,4 @@
-"""Ordered tree execution with explicit prerequisites and auditable demo rules."""
+"""Ordered tree execution with explicit prerequisites and auditable rules."""
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -8,7 +8,10 @@ import operator
 import time
 import uuid
 from .detection_catalog import get_operation
-from .detection_compute import ComputationSession
+from .detection_compute import ComputationSession, MAX_EXPERIMENTAL_IMAGE_PIXELS
+from .experimental_detection import STRATEGY_ID, evaluate_registered, experimental_tree
+from .experimental_pixel_rules import ExperimentalImageFeatures
+from .experimental_rule_inputs import validate_rule_inputs
 
 COMPARE = {'gt': operator.gt, 'gte': operator.ge, 'lt': operator.lt,
            'lte': operator.le, 'eq': operator.eq}
@@ -52,9 +55,26 @@ def _validate_dependencies(steps, order):
         raise TreeDependencyError(issues, order)
 
 
+def _validate_experimental_order(tree, by_id):
+    current = experimental_tree()
+    expected = {node['id']: node for node in current['nodes']}
+    header = {key: value for key, value in tree.items() if key != 'nodes'}
+    current_header = {key: value for key, value in current.items() if key != 'nodes'}
+    if header != current_header or by_id.keys() != expected.keys():
+        raise ValueError('配置中的规则版本或节点与当前实验判定树不一致。')
+    for identifier, node in by_id.items():
+        reference = expected[identifier]
+        reference_children = reference['children']
+        children = node.get('children', [])
+        if (len(children) != len(reference_children) or set(children) != set(reference_children)
+                or {**node, 'children': reference_children} != reference):
+            raise ValueError('实验判定树只支持调整同级节点的执行顺序。')
+
+
 def validate_tree(tree, *, check_dependencies=True):
     if not isinstance(tree, dict) or tree.get('schema_version') != 1:
         raise ValueError('tree.schema_version must be 1')
+    experimental = tree.get('strategy_id') == STRATEGY_ID
     nodes = tree.get('nodes')
     if not isinstance(nodes, list) or not 1 <= len(nodes) <= 500:
         raise ValueError('nodes must contain 1..500 nodes')
@@ -74,6 +94,8 @@ def validate_tree(tree, *, check_dependencies=True):
         if node['type'] == 'pattern' and children:
             raise ValueError('Pattern nodes must be leaves')
         by_id[node['id']] = node
+    if experimental:
+        _validate_experimental_order(tree, by_id)
     root = tree.get('root_id')
     if not isinstance(root, str) or root not in by_id or by_id[root]['type'] != 'group':
         raise ValueError('root_id must reference a group')
@@ -92,6 +114,9 @@ def validate_tree(tree, *, check_dependencies=True):
                 raise ValueError('Unknown operation at ' + identifier)
             steps.append((identifier, operation_id, get_operation(operation_id)['dependencies']))
         elif node['type'] == 'pattern':
+            if experimental:
+                steps.append((identifier, None, node['reads']))
+                continue
             if node.get('demo') is not True:
                 raise ValueError('Only explicitly marked demo patterns are supported')
             rule = node.get('rule')
@@ -143,15 +168,25 @@ def evaluate(rule, results):
     return result, evidence
 
 
-def execute_tree(content, tree, raw=None, format='grounding', ocr_provider=None):
+def execute_tree(content, tree, raw=None, format='grounding', ocr_provider=None, *, rule_inputs=None):
     tree = deepcopy(tree)
     order = validate_tree(tree)
-    session = ComputationSession(content, raw, format, ocr_provider)
+    experimental = tree.get('strategy_id') == STRATEGY_ID
+    session = ComputationSession(content, raw, format, ocr_provider,
+                                 max_pixels=MAX_EXPERIMENTAL_IMAGE_PIXELS if experimental else None)
+    features = ExperimentalImageFeatures(session.image) if experimental else None
+    inputs = {} if rule_inputs is None else rule_inputs
+    sample_id = hashlib.sha256(content).hexdigest()
+    if experimental:
+        validate_rule_inputs(inputs, session.image.size, sample_id=sample_id)
+    elif rule_inputs is not None:
+        raise ValueError('Supplemental rule inputs require the experimental tree')
     by_id = {node['id']: node for node in tree['nodes']}
     report = {'schema_version': 1, 'run_id': uuid.uuid4().hex,
-              'sample_id': hashlib.sha256(content).hexdigest(), 'tree': tree,
+              'sample_id': sample_id, 'tree': tree,
               'started_at': now(), 'records': [], 'events': [], 'matched_pattern': None,
-              'demo': True, 'result_scope': 'single_run', 'status': 'running'}
+              'demo': not experimental, 'result_scope': 'single_run', 'status': 'running'}
+    matches = []
     states = {}
 
     def emit(node_id, status, **extra):
@@ -182,7 +217,7 @@ def execute_tree(content, tree, raw=None, format='grounding', ocr_provider=None)
     def run_node(identifier, node, phase='tree'):
         record = {'node_id': identifier, 'type': node['type'], 'phase': phase,
                   'sequence': len(report['records']) + 1, 'started_at': now()}
-        if report['matched_pattern'] is not None:
+        if matches and not experimental:
             record.update(status='skipped', reason='matched_pattern', elapsed_ms=0)
         else:
             emit(identifier, 'running', phase=phase)
@@ -191,12 +226,21 @@ def execute_tree(content, tree, raw=None, format='grounding', ocr_provider=None)
                 record['status'] = 'visited'
             elif node['type'] == 'compute':
                 compute(node['operation'], record)
+            elif experimental:
+                record['reads'] = node['reads']
+                try:
+                    record.update(evaluate_registered(identifier, session, features, inputs),
+                                  registry_status=node['registry_status'])
+                except Exception:
+                    logger.exception('Experimental rule failed: %s', identifier)
+                    record.update(status='failed', error={'code': 'rule_failed',
+                                  'message': 'Rule calculation failed; inspect server log'})
             else:
                 matched, evidence = evaluate(node['rule'], session.results)
                 record.update(status='matched' if matched is True else 'unmatched' if matched is False else 'blocked',
                               evidence=evidence, demo=True)
-                if matched is True:
-                    report['matched_pattern'] = identifier
+            if record['status'] == 'matched':
+                matches.append(identifier)
             record['elapsed_ms'] = (time.perf_counter() - start) * 1000
         record['finished_at'] = now()
         report['records'].append(record)
@@ -207,12 +251,18 @@ def execute_tree(content, tree, raw=None, format='grounding', ocr_provider=None)
     # Completion is explicit and ordered; only the configured feature set is promised.
     for index, op in enumerate(tree.get('completion_operations', [])):
         run_node(f'completion:{index}', {'type': 'compute', 'operation': op}, 'completion')
-    incomplete = any(r['status'] in ('failed', 'blocked') for r in report['records'])
-    report.update(status='matched' if report['matched_pattern'] else 'incomplete' if incomplete else 'unmatched',
-                  has_errors=incomplete, finished_at=now(), results=session.results,
+    errors = any(r['status'] in ('failed', 'blocked') for r in report['records'])
+    unresolved = [r['node_id'] for r in report['records'] if r['status'] == 'unresolved']
+    incomplete = errors or bool(unresolved)
+    report.update(status='matched' if matches else 'incomplete' if incomplete else 'unmatched',
+                  matched_pattern=matches[0] if matches else None,
+                  has_errors=errors, finished_at=now(), results=session.results,
                   completion_satisfied=all(op in session.results for op in tree.get('completion_operations', [])),
-                  stop_reason='demo_pattern_matched' if report['matched_pattern'] else
+                  stop_reason='demo_pattern_matched' if matches and not experimental else
                               'execution_incomplete' if incomplete else 'all_checks_finished')
+    if experimental:
+        report.update(matched_patterns=matches, unresolved_patterns=unresolved,
+                      completion_satisfied=not incomplete)
     return report
 
 

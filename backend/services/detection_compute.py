@@ -4,18 +4,24 @@ import time
 import numpy as np
 from PIL import Image, ImageOps
 from .detection_catalog import get_operation
+from .detection_ocr import PADDLE_FORMAT, parse_paddle_lines
 from .ocr_numeric_features import parse_grounding, parse_tsv, box_mask, geometry_only, contrast_only, overlap
 from .gradient_features import compute_gradient
 from .text_rule_features import extract_text_rules
 
+MAX_EXPERIMENTAL_IMAGE_PIXELS = 16_000_000
+OCR_PARSERS = {'grounding': parse_grounding, 'tsv': parse_tsv, PADDLE_FORMAT: parse_paddle_lines}
+
 
 class ComputationSession:
-    def __init__(self, content, raw=None, format='grounding', ocr_provider=None):
-        if format not in ('grounding', 'tsv'):
-            raise ValueError('format must be grounding or tsv')
+    def __init__(self, content, raw=None, format='grounding', ocr_provider=None, *, max_pixels=None):
+        if format not in OCR_PARSERS:
+            raise ValueError('format must be grounding, tsv or paddle-lines')
         with Image.open(io.BytesIO(content)) as source:
             if getattr(source, 'n_frames', 1) != 1:
                 raise ValueError('Multi-frame images are not supported')
+            if max_pixels is not None and source.width * source.height > max_pixels:
+                raise ValueError(f'Image exceeds {max_pixels:,} pixels')
             rgba = ImageOps.exif_transpose(source).convert('RGBA')
             self.image = Image.alpha_composite(Image.new('RGBA', rgba.size, 'white'), rgba).convert('RGB')
         self.raw, self.format, self.ocr_provider = raw, format, ocr_provider
@@ -36,19 +42,22 @@ class ComputationSession:
                             'elapsed_ms': (time.perf_counter() - start) * 1000})
         return value
 
+    def read_ocr(self):
+        raw = self.raw
+        output_format = self.format
+        if raw is None:
+            if self.ocr_provider is None:
+                raise ValueError('Structured OCR input required; supply ocr_input or configure an OCR provider')
+            raw = self.ocr_provider(self.image)
+            output_format = getattr(self.ocr_provider, 'output_format', self.format)
+        result = OCR_PARSERS[output_format](raw, *self.image.size)
+        box_mask(result['boxes'], (self.image.height, self.image.width))
+        return {**result, 'image_size': list(self.image.size)}, raw, output_format
+
     def _execute(self, identifier):
         if identifier == 'ocr.structured':
-            raw = self.raw
-            output_format = self.format
-            if raw is None:
-                if self.ocr_provider is None:
-                    raise ValueError('Structured OCR input required; supply ocr_input or configure an OCR provider')
-                raw = self.ocr_provider(self.image)
-                output_format = getattr(self.ocr_provider, 'output_format', self.format)
-            parser = parse_tsv if output_format == 'tsv' else parse_grounding
-            result = parser(raw, *self.image.size)
-            box_mask(result['boxes'], (self.image.height, self.image.width))
-            return {**result, 'image_size': list(self.image.size)}
+            result, _, _ = self.read_ocr()
+            return result
         if identifier == 'image.gray':
             return {'gray': np.asarray(self.image.convert('L'), dtype=float) / 255}
         data = self.results.get('ocr.structured')

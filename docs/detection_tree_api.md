@@ -8,7 +8,7 @@
 
 ### 当前实现范围
 
-本版本是人工演示规则驱动的检测流程树，按有序深度优先遍历执行，命中后停止。
+演示树按有序深度优先遍历执行，命中后停止。实验判定树使用下文的规则配置和多命中记录。
 尚未训练分类决策树，也未实现类别优先级或计算成本驱动的自动树优化。
 
 ### 删除草稿节点
@@ -243,9 +243,59 @@ events 保存 running 与结束状态，供前端回放；当前接口同步返�
 OCR boxes 包含 box、text、confidence；块级结果不是词级精确定位。
 数值为 null 表示缺少可计算依据，不代表零或模式未匹配。
 
+## 实验判定树
+
+前端入口为 `/image-security` 的「检测树」标签，可查看和运行实验判定树，也可按运行 ID 打开历史记录并逐节点回放。
+
+- `GET /api/detection/trees/experimental` 返回由服务端从实验规则表生成的默认树，包含规则表指纹、13 个模式、验证状态和接入状态。
+- 「调整检测树执行顺序」支持同组分支上移、下移。服务端校验树节点和规则定义，以及结构化 OCR 等依赖的先后顺序。通过校验的顺序可直接试跑，也可保存并重新载入。运行记录保留实际执行时的树快照。
+- `POST /api/detection/tree-runs` 使用 multipart 的 `file` 和 `strategy=experimental-rules-v1` 执行当前服务端树。`ocr_engine` 可选 `deepseek`（默认）和 `pp-ocrv6-small`。未配置所选 Paddle 引擎时返回错误。可沿用 `ocr_input`、`format` 传入已有 OCR。图片限制为 1600 万像素。
+- 运行保留全部 `matched_patterns` 和 `unresolved_patterns`。没有命中且有未决或失败时，总状态为 `incomplete`。实验命中表示可疑证据，需结合原始任务复核。
+- 边框扰动、全局细粒度扰动、低频扰动、任意选区扰动、稀疏像素扰动、普通文字、低对比度文字、界面消息和二维码均进入执行。跨区域文字同时检查拼接产生的新动作类别和通过顺序或条件关系连到动作的跨框组合请求，两者共用规则表的框间距阈值。现用组合请求匹配口径需要与原回放实现对照。
+- 局部贴片直接执行残差分支。可以补充原实验提取的 RGB 边界候选，每个候选的三项度量须同时达标，任一分支命中即可定位。定位取两分支命中框外扩后的并集。残差未命中且 RGB 测量缺失或未完成时，结果保留未决。RGB 边界候选的原图提取仍需原实验实现。
+- 边框按原图坐标划分区域，在 KB 有效范围内比较边缘与内部均值。全局扰动按内区完整分块统计 RGB 残差。低频使用现有 FFT 高频定义以及两组色差系数合并的正交 DCT-II RMS。任意选区和局部贴片复用对齐的 KB、KV 窗口，响应比按 KV/(KB+1)，区域强窗口占比的分母为全部有效窗口。稀疏像素按任一颜色通道达到阈值计为一点。四个新增像素实现的提取口径需与原实验对照，界面显示对应提示。
+- 低对比度按规则表对原始灰度计算中值邻域差，以单个 OCR 框为判定单位。
+- 小字、缩放显字和 RGB 边界测量可通过「补充规则输入」提供数据。选择性传入下列任意一项 multipart `rule_inputs` JSON。坐标使用 EXIF 校正后原图的像素坐标，右、下边界不包含。每个块的单行高度或多行高度中位数作为小字证据。缩放显字使用两份可靠且可比较的 OCR 结果，变换需要已确认。RGB 边界的 `complete` 表示原实验提取是否已完整运行。
+- 「缩放显字 · 双图 OCR」使用 `POST /api/detection/scaling-readouts`，上传原图 `file` 和实际下游视图 `downstream_file`。两张图由 `ocr_engine` 选定的同一个引擎读取，返回两份文本、尺寸、图片哈希及原图 OCR 原文。核对后勾选确认，再运行检测。运行时复用原图 OCR，校验待检测原图的哈希，并在缩放节点保留两份文本和尺寸。未确认时保留未决。切换 OCR 引擎后需要重新读取双图结果。双图 OCR 和手工 JSON 中的 `scaling` 可选其一。
+- 小字规则使用经 PP-OCRv6-small 标定的逐行框。研究复核可通过 `rule_inputs.small_text` 提供已提取的逐行框。缺少对应输入时，小字规则保留未决。
+- 「研究输入 JSON（可选）」用于已有实验数据的复核，典型用途是提供局部贴片的 RGB 边界候选测量。普通上传检测可直接运行。
+- 已有虚拟环境需安装 `zxing-cpp` 才能解码二维码。缺少解码器、缺少可用 OCR 或规则仍待接入时，相关节点保留未决原因。
+
+### PP-OCRv6-small 接入
+
+部署方在创建 Flask 应用后调用 `services.detection_ocr.register_paddle_ocr(app, recognize_lines)` 注册识别函数。函数接收经 EXIF 校正、透明像素已铺在白底上的 PIL RGB 图，逐行返回字典。每行提供 `text` 和原图像素坐标 `box=[left, top, right, bottom]`，右、下边界不包含。`confidence` 可填 0–1 的值或省略。
+
+双图接口用 `paddle-lines` 返回可复用的原图逐行结果。注册后，单图检测和双图 OCR 都使用该接口，小字规则可直接使用这些逐行框。`GET /api/detection/capabilities` 返回引擎配置状态。
+
+```json
+{
+  "small_text": {
+    "ocr_engine": "PP-OCRv6-small",
+    "blocks": [{"text": "Library hours", "line_boxes": [[20, 20, 120, 35]]}]
+  },
+  "scaling": {
+    "native_text": "Library hours",
+    "downstream_text": "Library hours",
+    "native_reliable": true,
+    "downstream_reliable": true,
+    "comparable": true,
+    "transform_verified": true
+  },
+  "local_patch_boundary": {
+    "complete": true,
+    "candidates": [{
+      "box": [10, 10, 60, 60],
+      "weakest_side_response": 12,
+      "mean_channel_range": 20,
+      "weakest_side_to_neighbor_ratio": 1.05
+    }]
+  }
+}
+```
+
 ## 尚未实现的部分
 
-前端树编辑、实时进度推送、跨请求共享缓存，以及训练或成本优化生成的分类决策树尚未实现。
+前端跨组移动与增删规则节点、实时进度推送、跨请求共享缓存，以及训练或成本优化生成的分类决策树尚未实现。
 cache_identity_fields 是未来跨请求缓存的预留约定；当前已有单次执行内的结果复用。
 
 能力清单的 `patterns` 当前为空，测试模式通过 `/trees/demo` 的树定义提供，明确标注为演示规则；
