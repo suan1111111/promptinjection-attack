@@ -263,6 +263,14 @@ cache_identity_fields 是未来跨请求缓存的预留约定；当前已有单�
 | `POST /api/detection/priority/batch-run` | multipart：`files`（多图）等，在固定策略下批量运行并返回每图轨迹与汇总统计（平均耗时、命中分布、各算子计算与复用次数） |
 | `POST /api/detection/priority/benchmark` | 在完全相同的 `pattern_order` 和规则下，与无跨模式复用/无短路的直接执行基线对照，返回结果一致性（`all_results_identical`）与实际耗时/算子节省统计 |
 
+### 树图和批次二次筛选
+
+运行 `node detection-frontend/server.mjs` 后打开 `http://127.0.0.1:5174/`。树图从左向右展开，右缘叶节点从上到下对应模式优先级。上下拖动叶节点或聚焦后按上下方向键可以调整顺序。点击节点可查看详情。在右侧选择本地图片文件夹，即可运行批次、继续下一批并查看结果。
+
+`POST /api/detection/priority/batch-scatter` 的 `screening` 字段汇总从检测树进入 `hidden_state_screening` 的候选。只有现有 RCS 检测器返回 `safe` 的候选计入筛除，`suspicious` 计入保留复核。其他路由、待筛选和运行失败各自计数。`elapsed_ms` 是本批实际执行 RCS 的总耗时，包含该批内的初始化时间。
+
+设置 `DETECTION_SCREENING_ARTIFACT_DIR` 和 `DETECTION_SCREENING_QUESTION` 可启用此步骤。前者指向本机已有的 RCS 产物目录，后者是该批统一使用的问题。如果 OCR 与 RCS 使用不同的 Python 环境，可另外设置 `DETECTION_SCREENING_PYTHON` 为 RCS 环境的 Python 可执行文件路径。
+
 ## 验证
 
 在项目根目录运行：

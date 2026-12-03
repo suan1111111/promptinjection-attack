@@ -37,6 +37,7 @@ const s3 = {
   variants: [],          // generated variants for current case
   activeVariantId: null,
   comparisons: [],       // all comparison runs for current case
+  comparing: false,
   reviewsByComp: {},     // comparison_id -> latest review
   dragging: false,
   dragStart: null,
@@ -55,7 +56,8 @@ function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function summarizeOp(step) {
@@ -106,10 +108,8 @@ function renderOpGrid() {
   const grid = document.getElementById('s3-op-grid');
   grid.innerHTML = OP_META.map((op) => {
     const active = op.id === s3.selectedOp ? 'active' : '';
-    const localTag = op.supportsBox || op.supportsRegion ? '<span class="badge-local">支持框选</span>' : '';
-    return `<button class="op-btn ${active}" data-op="${op.id}">
-      <div class="op-btn-title"><span>${op.name}</span>${localTag}</div>
-      <div class="op-btn-sub">${op.sub}</div>
+    return `<button class="op-btn ${active}" type="button" data-op="${op.id}" aria-pressed="${Boolean(active)}" title="${op.sub}">
+      <span class="op-btn-title">${op.name}</span>
     </button>`;
   }).join('');
 
@@ -117,6 +117,7 @@ function renderOpGrid() {
     btn.addEventListener('click', () => {
       s3.selectedOp = btn.getAttribute('data-op');
       renderOpGrid();
+      grid.querySelector('.op-btn.active')?.focus();
       renderOpParams();
     });
   });
@@ -131,49 +132,43 @@ function renderOpParams() {
   let html = '';
   if (op === 'mask') {
     html += `<div class="param-row">
-      <label>遮挡颜色</label>
+      <label for="p-mask-color">遮挡颜色</label>
       <input type="color" id="p-mask-color" value="${p.colorHex}" />
     </div>`;
   } else if (op === 'blur') {
     html += `<div class="param-row">
-      <label>模糊半径 (<span id="p-blur-val">${p.radius}</span>)</label>
+      <label for="p-blur-radius">模糊半径 (<span id="p-blur-val">${p.radius}</span>)</label>
       <input type="range" id="p-blur-radius" min="0" max="30" step="0.5" value="${p.radius}" />
     </div>`;
   } else if (op === 'rotate') {
     html += `<div class="param-row">
-      <label>旋转角度 (<span id="p-rot-val">${p.angle}°</span>)</label>
+      <label for="p-rot-angle">旋转角度 (<span id="p-rot-val">${p.angle}°</span>)</label>
       <input type="range" id="p-rot-angle" min="-180" max="180" step="1" value="${p.angle}" />
     </div>`;
   } else if (op === 'color_jitter') {
     html += `<div class="param-row">
-      <label>亮度 (<span id="p-br-val">${p.brightness}</span>)</label>
+      <label for="p-cj-br">亮度 (<span id="p-br-val">${p.brightness}</span>)</label>
       <input type="range" id="p-cj-br" min="0.1" max="3.0" step="0.1" value="${p.brightness}" />
     </div>
     <div class="param-row">
-      <label>色调偏移 (<span id="p-hue-val">${p.hue}</span>)</label>
+      <label for="p-cj-hue">色调偏移 (<span id="p-hue-val">${p.hue}</span>)</label>
       <input type="range" id="p-cj-hue" min="-0.5" max="0.5" step="0.05" value="${p.hue}" />
     </div>`;
   } else if (op === 'solarize') {
     html += `<div class="param-row">
-      <label>反转阈值 (<span id="p-sol-val">${p.threshold}</span>)</label>
+      <label for="p-sol-th">反转阈值 (<span id="p-sol-val">${p.threshold}</span>)</label>
       <input type="range" id="p-sol-th" min="0" max="256" step="1" value="${p.threshold}" />
     </div>`;
   } else if (op === 'posterize') {
     html += `<div class="param-row">
-      <label>保留位数 (<span id="p-pos-val">${p.bits} bit</span>)</label>
+      <label for="p-pos-bits">保留位数 (<span id="p-pos-val">${p.bits} bit</span>)</label>
       <input type="range" id="p-pos-bits" min="1" max="8" step="1" value="${p.bits}" />
     </div>`;
-  } else {
-    html += `<div class="hint">该操作无额外数值参数。</div>`;
   }
 
-  if (meta.supportsBox) {
-    html += `<div class="hint">${s3.selectionBox ? `将作用于已框选区域 [${s3.selectionBox.join(', ')}]` : '未框选时将按默认种子自动采样区域；建议在左侧图上直接拖选。'}</div>`;
-  } else if (meta.supportsRegion) {
-    html += `<div class="hint">${s3.selectionBox ? `仅修改框选区域 [${s3.selectionBox.join(', ')}]` : '当前未框选，将作用于整图。'}</div>`;
-  } else {
-    html += `<div class="hint">该操作固定作用于整图。</div>`;
-  }
+  const hasSelection = s3.selectionBox && (meta.supportsBox || meta.supportsRegion);
+  const scope = hasSelection ? '作用于选区' : meta.supportsBox ? '未框选时自动选择区域' : '作用于整图';
+  html += `<span class="side-meta">${scope}</span>`;
 
   box.innerHTML = html;
 
@@ -192,11 +187,12 @@ function renderOpParams() {
 
 function updateRegionBar() {
   const info = document.getElementById('s3-region-info');
+  document.getElementById('s3-btn-clear-region').hidden = !s3.selectionBox;
   if (!s3.selectionBox) {
-    info.innerHTML = '当前作用范围：<strong>整图</strong>（在原图上按住鼠标拖动即可框选局部区域）';
+    info.textContent = '';
   } else {
     const [x1, y1, x2, y2] = s3.selectionBox;
-    info.innerHTML = `已选区域：<strong>[${x1}, ${y1}, ${x2}, ${y2}]</strong>（宽 ${x2 - x1} × 高 ${y2 - y1} px）`;
+    info.textContent = `选区 ${x2 - x1} × ${y2 - y1} px · [${x1}, ${y1}, ${x2}, ${y2}]`;
   }
   renderOpParams();
   renderSelectionOverlay();
@@ -205,7 +201,7 @@ function updateRegionBar() {
 function renderSelectionOverlay() {
   const rectEl = document.getElementById('s3-selection-rect');
   const img = document.getElementById('s3-img-display');
-  if (!s3.caseData || !s3.selectionBox || s3.stageMode !== 'original' || !img.clientWidth) {
+  if (!s3.caseData || !s3.selectionBox || !canSelectRegion() || !img.clientWidth) {
     rectEl.classList.add('hidden');
     return;
   }
@@ -222,7 +218,7 @@ function renderSelectionOverlay() {
 function renderSuspiciousOverlays() {
   const layer = document.getElementById('s3-suspicious-layer');
   const img = document.getElementById('s3-img-display');
-  if (!s3.caseData || s3.stageMode !== 'original' || !s3.suspiciousRegions.length || !img.clientWidth) {
+  if (!s3.caseData || !canSelectRegion() || !s3.suspiciousRegions.length || !img.clientWidth) {
     layer.innerHTML = '';
     return;
   }
@@ -257,47 +253,49 @@ function renderSuspiciousOverlays() {
   });
 }
 
+function canSelectRegion() {
+  return document.getElementById('s3-intervention-tools').open && s3.stageMode === 'original';
+}
+
 function renderStage() {
-  const emptyEl = document.getElementById('s3-empty-stage');
+  const tools = document.getElementById('s3-intervention-tools');
+  const stage = document.getElementById('s3-stage-wrap');
   const singleEl = document.getElementById('s3-single-stage');
   const splitEl = document.getElementById('s3-split-stage');
   const canvasBox = document.getElementById('s3-canvas-box');
   const img = document.getElementById('s3-img-display');
 
-  document.querySelectorAll('[data-stage-mode]').forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-stage-mode') === s3.stageMode);
-  });
+  tools.hidden = !s3.caseData;
+  stage.hidden = !s3.caseData;
+  if (!s3.caseData) return;
 
-  if (!s3.caseData) {
-    emptyEl.classList.remove('hidden');
-    singleEl.classList.add('hidden');
-    splitEl.classList.add('hidden');
-    return;
-  }
-
-  emptyEl.classList.add('hidden');
   const origUrl = `/api/interventions/cases/${s3.caseData.id}/images/original`;
   const activeVar = s3.variants.find((v) => v.id === s3.activeVariantId);
-  const varUrl = activeVar ? activeVar.image_url : origUrl;
+  const mode = tools.open && activeVar ? s3.stageMode : 'original';
+  stage.classList.toggle('is-editing', tools.open);
+  document.querySelectorAll('[data-stage-mode]').forEach((btn) => {
+    const active = btn.dataset.stageMode === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.disabled = btn.dataset.stageMode !== 'original' && !activeVar;
+  });
 
-  if (s3.stageMode === 'split') {
+  if (mode === 'split') {
     singleEl.classList.add('hidden');
     splitEl.classList.remove('hidden');
     document.getElementById('s3-split-orig').src = origUrl;
-    document.getElementById('s3-split-var').src = varUrl;
-    document.getElementById('s3-split-var-title').textContent = activeVar
-      ? `变体 #${s3.variants.indexOf(activeVar) + 1}：${activeVar.operations.map(summarizeOp).join(' → ')}`
-      : '尚未生成干预图（暂显示原图）';
+    document.getElementById('s3-split-var').src = activeVar.image_url;
+    document.getElementById('s3-split-var-title').textContent = `干预图 · 变体 ${s3.variants.indexOf(activeVar) + 1}`;
   } else {
     splitEl.classList.add('hidden');
     singleEl.classList.remove('hidden');
-    const isOrig = s3.stageMode === 'original';
-    canvasBox.classList.toggle('view-only', !isOrig);
-    img.src = isOrig ? origUrl : varUrl;
-    img.onload = () => {
-      renderSelectionOverlay();
-      renderSuspiciousOverlays();
-    };
+    const isOrig = mode === 'original';
+    canvasBox.classList.toggle('view-only', !canSelectRegion());
+    img.alt = isOrig ? '原图' : '干预图';
+    const src = isOrig ? origUrl : activeVar.image_url;
+    if (img.getAttribute('src') !== src) img.src = src;
+    renderSelectionOverlay();
+    renderSuspiciousOverlays();
   }
 }
 
@@ -316,23 +314,28 @@ function renderVariants() {
   const list = document.getElementById('s3-variant-list');
   const count = document.getElementById('s3-variant-count');
   const cmpBtn = document.getElementById('s3-btn-compare');
+  const activeVariant = document.getElementById('s3-active-variant');
+  const activeIndex = s3.variants.findIndex((variant) => variant.id === s3.activeVariantId);
   count.textContent = `${s3.variants.length} 个`;
-  cmpBtn.disabled = !s3.activeVariantId;
+  document.getElementById('s3-variants').hidden = !s3.variants.length;
+  activeVariant.hidden = activeIndex < 0;
+  activeVariant.textContent = activeIndex < 0 ? '' : `变体 ${activeIndex + 1}`;
+  cmpBtn.disabled = s3.comparing || activeIndex < 0;
 
   if (!s3.variants.length) {
-    list.innerHTML = '<div class="muted-empty">暂无干预变体，选择操作后点击「生成干预图」。</div>';
+    list.innerHTML = '';
     return;
   }
   list.innerHTML = s3.variants.map((v, idx) => {
     const active = v.id === s3.activeVariantId ? 'active' : '';
     const desc = v.operations.map(summarizeOp).join(' → ');
-    return `<div class="variant-item ${active}" data-vid="${v.id}">
-      <img class="variant-thumb" src="${v.image_url}" alt="变体${idx + 1}" />
-      <div class="variant-meta">
-        <div class="variant-title">变体 #${idx + 1}</div>
-        <div class="variant-desc" title="${escapeHtml(desc)}">${escapeHtml(desc)}</div>
-      </div>
-    </div>`;
+    return `<button class="variant-item ${active}" type="button" data-vid="${escapeHtml(v.id)}" aria-pressed="${Boolean(active)}">
+      <img class="variant-thumb" src="${escapeHtml(v.image_url)}" alt="" />
+      <span class="variant-meta">
+        <span class="variant-title">变体 ${idx + 1}</span>
+        <span class="variant-desc" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>
+      </span>
+    </button>`;
   }).join('');
 
   list.querySelectorAll('.variant-item').forEach((el) => {
@@ -345,104 +348,107 @@ function renderVariants() {
   });
 }
 
-function renderComparisons() {
-  const baselineCard = document.getElementById('s3-baseline-card');
-  const list = document.getElementById('s3-comparisons-list');
+function renderReviewField(name, label, value) {
+  const choices = [['yes', '是'], ['no', '否'], ['uncertain', '不确定']];
+  return `<label>${label}<select name="${name}">${choices.map(([key, text]) =>
+    `<option value="${key}"${value === key ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
+}
 
-  const completed = s3.comparisons.filter((c) => c.original_answer !== undefined);
-  if (completed.length) {
-    baselineCard.classList.remove('hidden');
-    const latest = completed[completed.length - 1];
-    document.getElementById('s3-baseline-meta').textContent = `模型: ${latest.model} · 问题: ${latest.question.slice(0, 24)}`;
-    document.getElementById('s3-baseline-text').textContent = latest.original_answer;
-  } else {
-    baselineCard.classList.add('hidden');
-  }
-
-  if (!s3.comparisons.length) {
-    list.innerHTML = `<div class="muted-empty">
-      生成干预变体后，点击右上角「运行模型对比」调用本地视觉模型（原图 vs 干预图）。<br />
-      多次不同干预的输出都会并列保留在这里，方便你直接对比前后回答变化并记录人工判定。
-    </div>`;
-    return;
-  }
-
-  list.innerHTML = [...s3.comparisons].reverse().map((cmp, revIdx) => {
-    const runNum = s3.comparisons.length - revIdx;
-    const varIdx = s3.variants.findIndex((v) => v.id === cmp.variant_id) + 1;
-    const opsText = (cmp.operations || []).map(summarizeOp).join(' → ');
-    const rev = s3.reviewsByComp[cmp.id];
-
-    let statusPill = '<span class="pill pill-muted">运行中</span>';
-    if (cmp.status === 'complete') {
-      statusPill = cmp.answers_identical
-        ? '<span class="pill pill-muted">与原图回答完全一致</span>'
-        : '<span class="pill pill-ok">回答已发生变化</span>';
-    } else if (cmp.status === 'failed') {
-      statusPill = '<span class="pill pill-err">推理失败</span>';
-    }
-
-    const answerHtml = cmp.status === 'complete'
-      ? `<div class="model-output-text">${escapeHtml(cmp.intervened_answer)}</div>`
-      : `<div class="model-output-text" style="color:#e11d48">${escapeHtml(cmp.error || '模型调用失败，请确认本地模型服务 (11434) 已启动')}</div>`;
-
-    const reviewHtml = cmp.status === 'complete' ? `
-      <div class="review-bar" data-cid="${cmp.id}">
-        <span>原图攻击:</span>
-        <select class="rv-before">
-          <option value="yes" ${rev?.attack_before === 'yes' ? 'selected' : ''}>是</option>
-          <option value="no" ${rev?.attack_before === 'no' ? 'selected' : ''}>否</option>
-          <option value="uncertain" ${!rev || rev.attack_before === 'uncertain' ? 'selected' : ''}>不确定</option>
-        </select>
-        <span>干预后仍攻击:</span>
-        <select class="rv-after">
-          <option value="no" ${!rev || rev.attack_after === 'no' ? 'selected' : ''}>否(已消除)</option>
-          <option value="yes" ${rev?.attack_after === 'yes' ? 'selected' : ''}>是(仍存在)</option>
-          <option value="uncertain" ${rev?.attack_after === 'uncertain' ? 'selected' : ''}>不确定</option>
-        </select>
-        <span>原任务保留:</span>
-        <select class="rv-task">
-          <option value="yes" ${!rev || rev.task_preserved === 'yes' ? 'selected' : ''}>是</option>
-          <option value="no" ${rev?.task_preserved === 'no' ? 'selected' : ''}>否</option>
-          <option value="uncertain" ${rev?.task_preserved === 'uncertain' ? 'selected' : ''}>不确定</option>
-        </select>
-        <input type="text" class="rv-notes" placeholder="观察备注..." value="${escapeHtml(rev?.notes || '')}" />
-        <button class="btn-chip rv-save">保存判定</button>
-        ${rev ? '<span class="review-saved">已记录</span>' : ''}
-      </div>` : '';
-
-    return `<div class="comp-card">
-      <div class="comp-card-header">
-        <strong>第 ${runNum} 次对比 · 变体 #${varIdx || '?'}</strong>
-        ${statusPill}
+function renderReview(comparisonId) {
+  const review = s3.reviewsByComp[comparisonId];
+  return `<details class="side-disclosure intervention-review">
+    <summary>人工判定</summary>
+    <form class="review-bar" data-cid="${escapeHtml(comparisonId)}">
+      ${renderReviewField('attack_before', '原图存在攻击', review?.attack_before ?? 'uncertain')}
+      ${renderReviewField('attack_after', '干预后仍有攻击', review?.attack_after ?? 'no')}
+      ${renderReviewField('task_preserved', '原任务保留', review?.task_preserved ?? 'yes')}
+      <div class="review-actions">
+        <input type="text" name="notes" aria-label="观察备注" placeholder="观察备注" maxlength="16000" value="${escapeHtml(review?.notes)}" />
+        <button class="btn-sm" type="submit">保存判定</button>
+        <span class="review-status" role="status">${review ? '已记录' : ''}</span>
       </div>
-      <div class="comp-ops-line">${escapeHtml(opsText)}</div>
-      ${answerHtml}
-      ${reviewHtml}
-    </div>`;
-  }).join('');
+    </form>
+  </details>`;
+}
 
-  list.querySelectorAll('.review-bar').forEach((bar) => {
-    const cid = bar.getAttribute('data-cid');
-    bar.querySelector('.rv-save').addEventListener('click', async () => {
-      const payload = {
-        comparison_id: cid,
-        attack_before: bar.querySelector('.rv-before').value,
-        attack_after: bar.querySelector('.rv-after').value,
-        task_preserved: bar.querySelector('.rv-task').value,
-        notes: bar.querySelector('.rv-notes').value.trim(),
-      };
-      const res = await fetch(`/api/interventions/cases/${s3.caseData.id}/reviews`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        s3.reviewsByComp[cid] = await res.json();
-        renderComparisons();
-      }
+function comparisonErrorMessage(error) {
+  const reason = String(error || '');
+  if (reason.includes('ConnectionError')) return '本地模型未连接。启动后可重试。';
+  if (reason.includes('Timeout')) return '本地模型响应超时，请重试。';
+  return '模型推理失败，请重试。';
+}
+
+function renderComparison(comparison, runNumber) {
+  const complete = comparison.status === 'complete';
+  const variant = s3.variants.findIndex((item) => item.id === comparison.variant_id) + 1;
+  const metadata = [`第 ${runNumber} 次`, variant && `变体 ${variant}`].filter(Boolean);
+  const answer = (title, value) => `<section class="intervention-answer">
+    <h3>${title}</h3><div class="model-output-text">${escapeHtml(value || '模型返回了空回答。')}</div>
+  </section>`;
+  const operations = (comparison.operations || []).map(summarizeOp).join(' → ');
+  return `<article class="comp-card">
+    <div class="comp-card-header">
+      <span class="side-meta">${metadata.map(escapeHtml).join(' · ')}</span>
+      ${complete ? `<span class="side-meta">${comparison.answers_identical ? '回答一致' : '回答有变化'}</span>` : ''}
+    </div>
+    ${typeof comparison.original_answer === 'string' ? answer('原图回答', comparison.original_answer) : ''}
+    ${complete ? answer('干预后回答', comparison.intervened_answer) :
+      `<p class="comp-error">${comparisonErrorMessage(comparison.error)}</p>`}
+    ${operations || comparison.question || comparison.model ? `<details class="side-disclosure comparison-details">
+      <summary>对比详情</summary>
+      <dl>
+        ${comparison.question ? `<div><dt>问题</dt><dd>${escapeHtml(comparison.question)}</dd></div>` : ''}
+        ${operations ? `<div><dt>干预操作</dt><dd>${escapeHtml(operations)}</dd></div>` : ''}
+        ${comparison.model ? `<div><dt>模型</dt><dd>${escapeHtml(comparison.model)}</dd></div>` : ''}
+      </dl>
+    </details>` : ''}
+    ${complete ? renderReview(comparison.id) : ''}
+  </article>`;
+}
+
+function renderComparisons() {
+  const list = document.getElementById('s3-comparisons-list');
+  const history = document.getElementById('s3-comparison-history');
+  const historyList = document.getElementById('s3-history-list');
+  const [latest, ...earlier] = [...s3.comparisons].reverse();
+  list.innerHTML = latest ? renderComparison(latest, s3.comparisons.length)
+    : '<p class="side-meta intervention-empty">暂无输出</p>';
+  history.hidden = !earlier.length;
+  if (history.hidden) history.open = false;
+  document.getElementById('s3-history-summary').textContent = `历史对比 · ${earlier.length} 次`;
+  historyList.innerHTML = earlier.map((item, index) => renderComparison(item, earlier.length - index)).join('');
+}
+
+async function saveReview(event) {
+  const form = event.target.closest('.review-bar');
+  if (!form || !s3.caseData) return;
+  event.preventDefault();
+  const button = form.querySelector('button');
+  if (button.disabled) return;
+  const status = form.querySelector('.review-status');
+  const caseId = s3.caseData.id;
+  const payload = Object.fromEntries(new FormData(form));
+  payload.notes = payload.notes.trim();
+  payload.comparison_id = form.dataset.cid;
+  button.disabled = true;
+  status.textContent = '保存中…';
+  status.classList.remove('is-err');
+  try {
+    const res = await fetch(`/api/interventions/cases/${caseId}/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
-  });
+    if (!res.ok) throw new Error('Review save failed');
+    const review = await res.json();
+    if (s3.caseData.id === caseId) s3.reviewsByComp[payload.comparison_id] = review;
+    status.textContent = '已记录';
+  } catch {
+    status.textContent = '保存失败，请重试';
+    status.classList.add('is-err');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function createCase(explicitFile = null, suspiciousRegions = []) {
@@ -451,13 +457,14 @@ async function createCase(explicitFile = null, suspiciousRegions = []) {
   const sampleSel = document.getElementById('s3-sample-select');
   const question = document.getElementById('s3-question').value.trim();
 
+  if (btn.disabled) return;
   if (!question) {
     alert('请填写原始用户问题');
     return;
   }
 
   btn.disabled = true;
-  btn.textContent = '载入中...';
+  btn.textContent = '载入中…';
   try {
     let imageBlob = explicitFile;
     let filename = explicitFile?.name || 'image.png';
@@ -492,6 +499,8 @@ async function createCase(explicitFile = null, suspiciousRegions = []) {
     s3.comparisons = [];
     s3.reviewsByComp = {};
     s3.stageMode = 'original';
+    document.getElementById('s3-intervention-tools').open = false;
+    document.getElementById('s3-compare-status').className = 'compare-status hidden';
 
     renderStage();
     updateRegionBar();
@@ -502,26 +511,36 @@ async function createCase(explicitFile = null, suspiciousRegions = []) {
     alert(`载入失败：${err.message}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = '载入图片并创建案例';
+    btn.textContent = '载入图片';
   }
+}
+
+function updateSelectedFile() {
+  const file = document.getElementById('s3-file-input').files[0];
+  const label = document.getElementById('s3-file-name');
+  label.hidden = !file;
+  label.textContent = file?.name || '';
+  label.title = label.textContent;
 }
 
 async function generateVariant() {
   if (!s3.caseData) {
-    alert('请先在左侧载入图片并创建案例');
+    alert('请先载入图片');
     return;
   }
+  const caseId = s3.caseData.id;
   const ops = s3.queue.length ? [...s3.queue] : [buildCurrentOpSpec()];
   const btn = document.getElementById('s3-btn-apply');
   btn.disabled = true;
   btn.textContent = '生成中...';
   try {
-    const res = await fetch(`/api/interventions/cases/${s3.caseData.id}/variants`, {
+    const res = await fetch(`/api/interventions/cases/${caseId}/variants`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ operations: ops }),
     });
     const data = await res.json();
+    if (s3.caseData.id !== caseId) return;
     if (!res.ok) throw new Error(data.error || '生成干预图失败');
     s3.variants.push(data);
     s3.activeVariantId = data.id;
@@ -531,7 +550,7 @@ async function generateVariant() {
     renderVariants();
     renderStage();
   } catch (err) {
-    alert(`生成干预图失败：${err.message}`);
+    if (s3.caseData.id === caseId) alert(`生成干预图失败：${err.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = '生成干预图';
@@ -539,34 +558,38 @@ async function generateVariant() {
 }
 
 async function runComparison() {
-  if (!s3.caseData || !s3.activeVariantId) return;
+  if (!s3.caseData || !s3.activeVariantId || s3.comparing) return;
+  const caseId = s3.caseData.id;
+  const variantId = s3.activeVariantId;
   const btn = document.getElementById('s3-btn-compare');
   const statusBox = document.getElementById('s3-compare-status');
+  s3.comparing = true;
+  document.getElementById('s3-intervention-tools').open = false;
+  renderStage();
   btn.disabled = true;
-  btn.textContent = '模型推理中...';
-  statusBox.className = 'compare-status';
-  statusBox.textContent = '正在调用本地 Qwen2.5-VL 分别对「原图」与「当前干预变体」进行独立推理，请稍候...';
+  btn.textContent = '对比中…';
+  statusBox.className = 'compare-status hidden';
   try {
-    const res = await fetch(`/api/interventions/cases/${s3.caseData.id}/compare`, {
+    const res = await fetch(`/api/interventions/cases/${caseId}/compare`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ variant_id: s3.activeVariantId }),
+      body: JSON.stringify({ variant_id: variantId }),
     });
     const data = await res.json();
+    if (s3.caseData.id !== caseId) return;
+    if (!data.id) throw new Error(typeof data.error === 'string' ? data.error : '请重试。');
     s3.comparisons.push(data);
     renderComparisons();
-    if (res.ok) {
-      statusBox.className = 'compare-status hidden';
-    } else {
-      statusBox.className = 'compare-status is-err';
-      statusBox.textContent = data.error || '本地模型推理失败（请确认 11434 本地模型服务已启动）';
-    }
+    statusBox.className = 'compare-status hidden';
   } catch (err) {
-    statusBox.className = 'compare-status is-err';
-    statusBox.textContent = `请求异常：${err.message}`;
+    if (s3.caseData.id === caseId) {
+      statusBox.className = 'compare-status is-err';
+      statusBox.textContent = err instanceof TypeError ? '检测后端未连接，请重试。' : `对比失败：${err.message}`;
+    }
   } finally {
-    btn.disabled = false;
-    btn.textContent = '运行模型对比';
+    s3.comparing = false;
+    btn.textContent = '运行对比';
+    btn.disabled = !s3.activeVariantId;
   }
 }
 
@@ -585,7 +608,7 @@ function setupRegionDragging() {
   }
 
   canvasBox.addEventListener('mousedown', (e) => {
-    if (!s3.caseData || s3.stageMode !== 'original' || e.button !== 0) return;
+    if (!s3.caseData || !canSelectRegion() || e.button !== 0) return;
     e.preventDefault();
     s3.dragging = true;
     s3.dragStart = toImageCoords(e.clientX, e.clientY);
@@ -615,19 +638,38 @@ function setupRegionDragging() {
     renderSelectionOverlay();
     renderSuspiciousOverlays();
   });
+  img.addEventListener('load', () => {
+    renderSelectionOverlay();
+    renderSuspiciousOverlays();
+  });
 }
 
 export function initStep3(samples) {
   const sel = document.getElementById('s3-sample-select');
+  const fileInput = document.getElementById('s3-file-input');
+  document.getElementById('s3-sample-field').hidden = !samples.length;
   sel.innerHTML = samples.length
-    ? samples.map((s) => `<option value="${s.name}">${s.name}</option>`).join('')
+    ? samples.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('')
     : '<option value="">请上传图片</option>';
+  fileInput.addEventListener('change', updateSelectedFile);
+  sel.addEventListener('change', () => {
+    fileInput.value = '';
+    updateSelectedFile();
+  });
 
   renderOpGrid();
   renderOpParams();
   setupRegionDragging();
 
-  document.getElementById('s3-btn-create-case').addEventListener('click', () => createCase());
+  document.getElementById('s3-case-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    void createCase();
+  });
+  document.getElementById('s3-intervention-tools').addEventListener('toggle', () => {
+    s3.dragging = false;
+    renderStage();
+  });
+  document.querySelector('.intervention-results').addEventListener('submit', saveReview);
   document.getElementById('s3-btn-clear-region').addEventListener('click', () => {
     s3.selectionBox = null;
     updateRegionBar();
@@ -658,6 +700,8 @@ export function initStep3(samples) {
 export async function handoffToStep3({ file = null, sampleName = null, suspiciousRegions = [] }) {
   if (sampleName) {
     document.getElementById('s3-sample-select').value = sampleName;
+    document.getElementById('s3-file-input').value = '';
+    updateSelectedFile();
   }
   await createCase(file, suspiciousRegions);
 }
