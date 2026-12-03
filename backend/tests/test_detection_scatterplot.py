@@ -119,3 +119,40 @@ def test_batch_scatter_api_endpoint():
     assert payload["scatterplot"]["summary"]["total_samples"] == 5
     assert len(payload["scatterplot"]["points"]) == 5
     assert len(payload["scatterplot"]["clusters"]) >= 1
+    screening = payload["screening"]
+    assert screening["input_count"] == payload["scatterplot"]["summary"]["matched_count"]
+    assert screening["input_count"] == screening["pending_count"]
+    assert screening["elapsed_ms"] is None
+
+
+def test_screening_counts_only_completed_rcs_decisions():
+    from services.detection_screening import summarize_batch_screening
+
+    events = []
+
+    def screen(inputs):
+        assert inputs == [b"sample-1", b"sample-2", b"sample-3"]
+        assert events == ["started"]
+        return ["safe", None, "suspicious"]
+
+    samples = [{"content": image} for image in (b"sample-1", b"outside", b"sample-2", b"sample-3")]
+    runs = [{"next_stage": stage} for stage in (
+        "hidden_state_screening", "general_candidate_screening",
+        "hidden_state_screening", "hidden_state_screening",
+    )]
+    def started():
+        events.append("started")
+
+    pending = summarize_batch_screening(samples, runs, on_start=started)
+    assert pending["pending_count"] == 3
+    empty = summarize_batch_screening(samples[1:2], runs[1:2], screen, on_start=started)
+    assert empty["input_count"] == 0
+    assert events == []
+
+    summary = summarize_batch_screening(samples, runs, screen, on_start=started)
+    assert summary["available"]
+    assert summary["input_count"] == 3
+    assert summary["outside_route_count"] == 1
+    assert summary["filtered_count"] == summary["retained_count"] == summary["failed_count"] == 1
+    assert summary["pending_count"] == 0
+    assert summary["elapsed_ms"] >= 0
