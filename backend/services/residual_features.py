@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .frequency_features import FrequencyFeatureStore, _atomic, _now
+from .spatial_candidates import CONFIG as SPATIAL_CONFIG, local_response, ranked_regions
 
 
 KERNELS = {
@@ -86,13 +87,16 @@ class ResidualFeatureStore(FrequencyFeatureStore):
                 row = db.execute('SELECT payload FROM features WHERE image_id=? AND config_id=? AND group_name=?',
                                  (image_id, CONFIG_ID, 'residual_' + kind)).fetchone()
                 cached = json.loads(row[0]) if row else None
-                if cached and cached['status'] == 'completed':
+                artifact = directory / ('residual_' + kind + '.npy')
+                if cached and cached['status'] == 'completed' and artifact.exists():
                     output.update(cached['values'])
                     continue
                 if not original.exists():
                     _atomic(original, lambda stream: stream.write(content))
                 try:
-                    values = summarize(compute_residual(gray, kind), kind)
+                    response = compute_residual(gray, kind)
+                    values = summarize(response, kind)
+                    _atomic(artifact, lambda stream: np.save(stream, response, allow_pickle=False))
                     payload = {'status': 'completed', 'values': values, 'configuration': CONFIG,
                                'completed_at': _now(), 'analysis_size': list(image.size)}
                     output.update(values)
@@ -104,3 +108,36 @@ class ResidualFeatureStore(FrequencyFeatureStore):
             if error is not None:
                 raise error
         return output
+
+    def extract_spatial(self, image_path, groups=GROUPS):
+        """Explicit spatial API; preserve the six-field extract() contract."""
+        groups = tuple(dict.fromkeys(groups))
+        values = self.extract(image_path, groups)
+        image_id = hashlib.sha256(Path(image_path).read_bytes()).hexdigest()
+        directory = self.root / image_id / CONFIG_ID
+        reports = {}
+        spatial_id = hashlib.sha256(json.dumps(SPATIAL_CONFIG, sort_keys=True).encode()).hexdigest()[:16]
+        for kind in groups:
+            report_path = directory / f'{kind}_spatial_{spatial_id}.json'
+            details_path = directory / f'{kind}_spatial_{spatial_id}.npz'
+            if report_path.exists() and details_path.exists():
+                reports[kind] = json.loads(report_path.read_text(encoding='utf-8'))
+                continue
+            response_path = directory / ('residual_' + kind + '.npy')
+            response = np.abs(np.load(response_path, allow_pickle=False))
+            radius = KERNELS[kind].shape[0] // 2
+            image_shape = (response.shape[0] + 2*radius, response.shape[1] + 2*radius)
+            statistics, details = local_response(response)
+            regions = ranked_regions(details['strong_mask'], response, offset=(radius, radius),
+                                     image_shape=image_shape, padding=radius)
+            _atomic(details_path, lambda stream: np.savez_compressed(stream, **details))
+            report = {'method': 'residual.' + kind, 'configuration': SPATIAL_CONFIG,
+                      'image_size': [image_shape[1], image_shape[0]],
+                      'response_origin_xy': [radius, radius], 'unmeasured_border_pixels': radius,
+                      'statistics': statistics, 'candidates': regions,
+                      'artifacts': {'signed_valid_response': str(response_path.resolve()),
+                                    'local_response_details': str(details_path.resolve())},
+                      'interpretation': 'response-ranked candidates, not attack probabilities; valid centers exclude image border; boxes expanded to filter support'}
+            _atomic(report_path, lambda stream: stream.write(json.dumps(report, ensure_ascii=False, allow_nan=False).encode('utf-8')))
+            reports[kind] = report
+        return {'image_id': image_id, 'values': values, 'spatial': reports}

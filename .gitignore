@@ -34,6 +34,7 @@ privasee/
 .downloads/
 .hf-cache/
 .modelscope-cache/
+.rule_validation_deps/
 .run/
 tools/node/
 tools/poppler/

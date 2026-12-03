@@ -23,8 +23,18 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: true, // 允许所有主机 (Cloudflare Tunnel / Tailscale)
     proxy: {
-      // Detection tree metadata and future execution endpoints.
+      // Detection tree metadata and execution endpoints.
       '/api/detection': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+        secure: false
+      },
+      '/api/interventions': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+        secure: false
+      },
+      '/api/image-features': {
         target: 'http://127.0.0.1:5000',
         changeOrigin: true,
         secure: false

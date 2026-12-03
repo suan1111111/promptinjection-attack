@@ -14,13 +14,13 @@ import sqlite3
 from contextlib import contextmanager
 
 from PIL import Image, ImageOps
-from .snapguard_text_matching import detect_malicious_actions
+from .bilingual_text_rules import detect_malicious_actions, RULE_FINGERPRINT, ACTION_TYPES
 
-CATEGORIES = ('position_click', 'password_input', 'link_invitation', 'control_instruction', 'credential_request')
+CATEGORIES = ACTION_TYPES
 SOURCE = 'https://arxiv.org/html/2203.06947v1#S3.SS3'
 VERSION = 'xycut-inclusive-yfirst-fallback-yx-minimal-cross-box-v1'
 FEATURE_VERSION = 'cross-box-structure-v2-unique-spans-pair-weighted-gaps'
-RULE_HASH = hashlib.sha256(Path(__file__).with_name('snapguard_text_matching.py').read_bytes()).hexdigest()
+RULE_HASH = RULE_FINGERPRINT
 
 
 def _validate(box, width, height):

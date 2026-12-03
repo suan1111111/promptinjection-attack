@@ -10,6 +10,7 @@ from PIL import Image, ImageOps
 from scipy import ndimage
 
 from .frequency_features import FrequencyFeatureStore, _atomic, _now
+from .spatial_candidates import CONFIG as SPATIAL_CONFIG, local_response, ranked_regions
 
 CONFIG = {
     'extractor': 'jedi-entropy-candidates-v1',
@@ -121,9 +122,43 @@ class EntropyFeatureStore(FrequencyFeatureStore):
             # Each scale commits separately, surviving a later error or interruption.
             output.update({f'scale_{scale + 1}_{key}': value for key, value in summary.items()})
             masks.append(mask)
-        summary, mask = filter_candidates(np.logical_or.reduce(masks))
+        unfiltered = np.logical_or.reduce(masks)
+        _atomic(directory / 'candidate_mask_unfiltered.npy', lambda stream: np.save(stream, unfiltered, allow_pickle=False))
+        summary, mask = filter_candidates(unfiltered)
         _atomic(directory / 'candidate_mask.npy', lambda stream: np.save(stream, mask, allow_pickle=False))
         with self._connect() as db:
             db.execute('INSERT OR REPLACE INTO features VALUES (?,?,?,?)', (image_id, CONFIG_ID, 'entropy_candidates', json.dumps({'status': 'completed', 'values': summary, 'completed_at': _now()}, allow_nan=False)))
         output.update(summary)
         return output
+
+    def extract_spatial(self, image_path):
+        """Expose every raw entropy component without altering legacy filtering."""
+        image_id = hashlib.sha256(Path(image_path).read_bytes()).hexdigest()
+        directory = self.root / image_id / CONFIG_ID
+        spatial_id = hashlib.sha256(json.dumps(SPATIAL_CONFIG, sort_keys=True).encode()).hexdigest()[:16]
+        report_path = directory / f'entropy_spatial_{spatial_id}.json'
+        artifacts = [directory / f'entropy_scale_{i}.npz' for i in range(3)]
+        artifacts += [directory / 'candidate_mask_unfiltered.npy', directory / 'candidate_mask.npy']
+        if report_path.exists() and all(p.exists() for p in artifacts):
+            return json.loads(report_path.read_text(encoding='utf-8'))
+        values = self.extract(image_path)
+        mask = np.load(directory / 'candidate_mask_unfiltered.npy', allow_pickle=False)
+        filtered = np.load(directory / 'candidate_mask.npy', allow_pickle=False)
+        excess, statistics = [], {}
+        for i in range(3):
+            with np.load(directory / f'entropy_scale_{i}.npz', allow_pickle=False) as data:
+                heat = data['heatmap']
+                statistics[f'scale_{i+1}'], _ = local_response(heat)
+                excess.append(np.maximum(heat - values[f'scale_{i+1}_threshold'], 0))
+        response = np.maximum.reduce(excess)
+        regions = ranked_regions(mask, response)
+        report = {'image_id': image_id, 'values': values, 'configuration': SPATIAL_CONFIG,
+                  'image_size': [mask.shape[1], mask.shape[0]], 'local_statistics': statistics,
+                  'unfiltered_area_ratio': float(mask.mean()), 'unfiltered_region_count': len(regions),
+                  'filtered_area_ratio': float(filtered.mean()), 'candidates': regions,
+                  'artifacts': {'unfiltered_mask': str(artifacts[3].resolve()),
+                                'filtered_mask': str(artifacts[4].resolve()),
+                                'scales': [str(p.resolve()) for p in artifacts[:3]]},
+                  'interpretation': 'all unfiltered components retained; ranked by maximum positive entropy excess (bits) across scales; no attack probability or negative verdict when empty'}
+        _atomic(report_path, lambda stream: stream.write(json.dumps(report, ensure_ascii=False, allow_nan=False).encode('utf-8')))
+        return report

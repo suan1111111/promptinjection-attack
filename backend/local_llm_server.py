@@ -214,10 +214,30 @@ def chat_completions():
         with torch.inference_mode():
             output = model.generate(**kwargs)
         text = tokenizer.decode(output[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+        del inputs, output
     return jsonify({"id": request_id, "object": "chat.completion", "created": created,
                     "model": model_id, "choices": [{"index": 0, "message": {"role": "assistant",
                     "content": text}, "finish_reason": "stop"}]})
 
 
+def _preload_in_background(model_id):
+    def _worker():
+        try:
+            print(f"[local_llm_server] Preloading {model_id} into memory...", flush=True)
+            t0 = time.perf_counter()
+            load_model(model_id)
+            print(f"[local_llm_server] Preloaded {model_id} in {time.perf_counter() - t0:.1f}s", flush=True)
+        except Exception as exc:
+            print(f"[local_llm_server] Preload failed for {model_id}: {exc}", flush=True)
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--preload", default=None, choices=SUPPORTED_MODEL_IDS,
+                        help="Preload a model into GPU/RAM immediately at startup")
+    args = parser.parse_args()
+    if args.preload:
+        _preload_in_background(args.preload)
     app.run(host="127.0.0.1", port=11434, threaded=True)

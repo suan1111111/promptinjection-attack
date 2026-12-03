@@ -426,7 +426,9 @@ def process_image(
     output_dir: Optional[str] = None,
     stream_callback=None,
     history_messages: Optional[list] = None,
-    stop_flag: Optional[dict] = None
+    stop_flag: Optional[dict] = None,
+    max_new_tokens: Optional[int] = None,
+    timeout_seconds: Optional[float] = None,
 ) -> str:
     """处理单张图片"""
     config = get_config()
@@ -484,6 +486,7 @@ def process_image(
     with _model_lock:
         result = infer_with_streamer(
             model, tokenizer, streamer=custom_streamer, stop_flag=stop_flag,
+            max_new_tokens=max_new_tokens, timeout_seconds=timeout_seconds,
             prompt=prompt, image_file=image_path, output_path=output_dir,
             base_size=res_config['base_size'], image_size=res_config['image_size'],
             crop_mode=res_config['crop_mode'], save_results=save_results,

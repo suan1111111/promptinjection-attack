@@ -15,9 +15,11 @@ def recognize_grounding(image):
             image_path=str(image_path), function_type='markdown',
             resolution_mode='gundam', save_results=False,
             output_dir=str(Path(directory) / 'output'),
+            max_new_tokens=512,
+            timeout_seconds=20.0,
         )
-        if not isinstance(result, str) or not result.strip():
-            raise RuntimeError('OCR returned no structured output')
+        if not isinstance(result, str):
+            return ''
         return result
 
 

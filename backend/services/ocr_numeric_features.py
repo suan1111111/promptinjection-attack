@@ -18,30 +18,49 @@ VERSION = 'ocr-numeric-v1-edge5-ring3-pillow-gray-' + GRADIENT_ID + '-' + ENTROP
 TEXT_LABELS = {'text', 'title', 'header', 'footer', 'paragraph', 'caption', 'list', 'equation', 'table'}
 
 
-def parse_grounding(text, width, height):
+def parse_grounding(text, width, height, *, allow_empty=False):
     pattern = r'<\|ref\|>(.*?)<\|/ref\|><\|det\|>(.*?)<\|/det\|>'
-    matches = list(re.finditer(pattern, text, re.S))
+    matches = list(re.finditer(pattern, text or '', re.S))
     if not matches:
+        if allow_empty:
+            return {'text': '', 'boxes': [], 'box_granularity': 'layout block', 'source': 'DeepSeek grounding'}
         raise ValueError('OCR has no grounding boxes; provide grounded OCR output or word TSV')
     boxes, texts = [], []
     for i, match in enumerate(matches):
         label = match[1].strip().lower()
         if label not in TEXT_LABELS:
             continue
-        coordinates = json.loads(match[2])  # Never execute model-generated expressions.
+        try:
+            coordinates = json.loads(match[2])  # Never execute model-generated expressions.
+        except Exception:
+            if allow_empty:
+                continue
+            raise
         if len(coordinates) == 4 and all(isinstance(v, (int, float)) for v in coordinates):
             coordinates = [coordinates]
         segment = text[match.end():matches[i + 1].start() if i + 1 < len(matches) else len(text)].strip()
-        texts.append(segment)
+        valid_for_segment = False
         for box in coordinates:
             if len(box) != 4 or not all(isinstance(v, (int, float)) and math.isfinite(v) and 0 <= v <= 999 for v in box):
+                if allow_empty:
+                    continue
                 raise ValueError('Invalid OCR coordinates; expected [x1,y1,x2,y2] in 0..999')
             x1, y1, x2, y2 = box
             if x2 <= x1 or y2 <= y1:
+                if allow_empty:
+                    continue
                 raise ValueError('OCR box has non-positive area')
-            boxes.append({'box': [int(x1 / 999 * width), int(y1 / 999 * height),
-                                  int(x2 / 999 * width), int(y2 / 999 * height)],
+            px1, py1 = int(x1 / 999 * width), int(y1 / 999 * height)
+            px2, py2 = int(x2 / 999 * width), int(y2 / 999 * height)
+            if px2 <= px1 or py2 <= py1:
+                if allow_empty:
+                    continue
+                raise ValueError('OCR box has non-positive area')
+            boxes.append({'box': [px1, py1, px2, py2],
                           'confidence': None, 'text': segment})
+            valid_for_segment = True
+        if valid_for_segment and segment:
+            texts.append(segment)
     return {'text': '\n'.join(texts), 'boxes': boxes, 'box_granularity': 'layout block', 'source': 'DeepSeek grounding'}
 
 

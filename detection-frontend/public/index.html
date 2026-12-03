@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>图像提示注入 · 检测树 · 散点图 · 干预验证工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>图像提示注入 · 检测与干预验证工作台</h1>
+        <p class="subtitle">Step 1 前置检测树与统一散点图联动 · Step 3 局部图像干预与多轮模型输出对比</p>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-tab="tree">Step 1 · 检测树与散点图</button>
+      <button class="nav-tab" data-tab="step3">Step 3 · 图像干预验证</button>
+    </nav>
+
+    <div class="topbar-meta">
+      <span id="batch-badge" class="pill pill-muted">等待批次</span>
+      <span id="timing-badge" class="pill pill-info hidden"></span>
+      <span id="backend-badge" class="pill pill-muted">检测后端连接中...</span>
+    </div>
+  </header>
+
+  <!-- ==================== VIEW 1: STEP 1 检测树 + 散点图 ==================== -->
+  <main id="view-tree" class="workspace">
+    <div class="main-stage">
+      <!-- 上半：前置检测树 -->
+      <section class="tree-panel">
+        <div class="panel-toolbar">
+          <div class="legend">
+            <span class="leg-item"><i class="dot dot-root"></i>输入根</span>
+            <span class="leg-item"><i class="dot dot-shared"></i>计算节点</span>
+            <span class="leg-item"><i class="dot dot-leaf"></i>模式判断节点</span>
+            <span class="leg-item"><i class="dot" style="background:#f1f5f9;border:1px solid #64748b"></i>未匹配补齐</span>
+            <span class="leg-item"><i class="line-solid"></i>数据流向</span>
+            <span class="leg-item"><i class="line-dashed"></i>跨分支复用</span>
+          </div>
+          <div class="toolbar-right">
+            <span id="tree-focus-chip" class="focus-chip hidden"></span>
+            <div class="zoom-controls">
+              <button id="btn-zoom-out" class="btn-icon" title="缩小">−</button>
+              <span id="zoom-label" class="zoom-label">100%</span>
+              <button id="btn-zoom-in" class="btn-icon" title="放大">+</button>
+              <button id="btn-zoom-fit" class="btn-sm">自适应</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="diff-banner" class="diff-banner hidden"></div>
+
+        <div id="tree-viewport" class="tree-viewport">
+          <svg id="tree-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+
+        <div id="node-inspector" class="inspector">
+          <div class="inspector-empty">点击树中任意节点，可查看它的耗时、依赖关系、复用来源及运行状态。</div>
+        </div>
+      </section>
+
+      <!-- 下半：原型锚定统一散点图 -->
+      <section class="scatter-panel">
+        <div class="panel-toolbar scatter-toolbar">
+          <div class="scatter-title-group">
+            <h2>统一特征空间散点图</h2>
+            <span id="scatter-meta-pill" class="pill pill-muted">等待批次运行</span>
+          </div>
+          <div class="scatter-controls">
+            <label class="toggle-inline">
+              <input type="checkbox" id="chk-unmatched-only" />
+              <span>仅看未匹配样本</span>
+            </label>
+            <div class="scatter-btn-group">
+              <button id="btn-scatter-select" class="btn-chip active">点选</button>
+              <button id="btn-scatter-brush" class="btn-chip">框选</button>
+              <button id="btn-scatter-clear" class="btn-chip">清除选中</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="scatter-body">
+          <div id="scatter-canvas-wrap" class="scatter-canvas-wrap">
+            <svg id="scatter-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div id="scatter-empty" class="scatter-empty">
+              <div class="empty-title">暂无批次散点数据</div>
+              <div class="empty-desc">在右侧点击「按当前树运行本批检测」后，样本先经检测树筛选：已命中样本锚定在已知模式原型附近，未匹配样本补齐通用特征后在此聚类展示。</div>
+            </div>
+            <div id="scatter-tooltip" class="scatter-tooltip hidden"></div>
+          </div>
+
+          <div class="cluster-sidebar">
+            <div class="cluster-list-header">
+              <span>簇 / 模式分布</span>
+              <span id="cluster-count-hint" class="hint">0</span>
+            </div>
+            <div id="cluster-list" class="cluster-list">
+              <div class="cluster-empty">运行批次后显示命中分布与未匹配聚类。</div>
+            </div>
+            <div id="cluster-detail" class="cluster-detail">
+              <div class="cluster-empty">点击散点、原型簇或样本点查看详情，并联动高亮上方检测树。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 右侧边栏 -->
+    <aside class="sidebar">
+      <div class="card stats-card">
+        <div class="stat">
+          <span class="stat-label">完整最坏耗时</span>
+          <strong id="stat-full-ms">--</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">复用节省耗时</span>
+          <strong id="stat-saved-ms" class="text-green">--</strong>
+        </div>
+        <div class="stat">
+          <span id="stat-run-label" class="stat-label">本次平均耗时</span>
+          <strong id="stat-run-ms" class="text-blue">--</strong>
+        </div>
+      </div>
+
+      <div class="card order-card">
+        <div class="card-header">
+          <h2>模式检测顺序（叶节点）</h2>
+          <span class="hint">拖拽或点击按钮调整</span>
+        </div>
+        <div class="preset-bar">
+          <button class="btn-chip" data-preset="default">默认顺序</button>
+          <button class="btn-chip" data-preset="cheapest">便宜优先</button>
+          <button class="btn-chip" data-preset="text-first">文字优先</button>
+          <button class="btn-chip" data-preset="pixel-first">像素优先</button>
+          <button id="btn-preset-freq" class="btn-chip hidden" data-preset="frequency">按本批频率</button>
+        </div>
+        <ul id="pattern-list" class="pattern-list"></ul>
+      </div>
+
+      <div class="card run-card">
+        <div class="card-header">
+          <h2>批次检测</h2>
+          <button id="btn-pick-folder" class="btn-chip" title="选择本地包含图片的文件夹">+ 选择文件夹</button>
+          <input type="file" id="folder-picker" webkitdirectory directory multiple accept="image/*" style="display:none" />
+        </div>
+
+        <div id="tab-batch" class="run-controls">
+          <div class="field-row">
+            <label for="dataset-select">样本集</label>
+            <select id="dataset-select"></select>
+          </div>
+          <div class="field-row">
+            <label for="batch-size-select">每批图片数</label>
+            <select id="batch-size-select">
+              <option value="100" selected>100 张</option>
+              <option value="200">200 张</option>
+              <option value="300">300 张</option>
+              <option value="500">500 张</option>
+            </select>
+          </div>
+          <div class="batch-btn-row">
+            <button id="btn-batch-run" class="btn-primary">运行本批检测</button>
+            <button id="btn-batch-next" class="btn-sm" title="按当前树顺序继续处理下一批样本">下一批 →</button>
+          </div>
+          <div id="batch-summary" class="run-summary hidden"></div>
+          <div id="batch-history-box" class="batch-history-box hidden">
+            <div class="batch-history-header">
+              <span>批次耗时对比记录</span>
+              <button id="btn-clear-history" class="btn-chip" title="清空历史批次记录">清空</button>
+            </div>
+            <div id="batch-history-list" class="batch-history-list"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ==================== VIEW 2: STEP 3 图像干预验证 ==================== -->
+  <main id="view-step3" class="step3-workspace hidden">
+    <!-- 左列：图片展示 + 截图式区域框选 -->
+    <section class="card step3-stage-card">
+      <div class="card-header">
+        <div>
+          <h2>当前图片与区域框选</h2>
+          <span class="hint">在原图上按住鼠标拖动，像截图一样框选局部操作区域；不框选则作用于整图</span>
+        </div>
+        <div class="stage-view-toggle">
+          <button class="btn-chip active" data-stage-mode="original">原图框选</button>
+          <button class="btn-chip" data-stage-mode="variant">干预后预览</button>
+          <button class="btn-chip" data-stage-mode="split">原图 / 干预并排</button>
+        </div>
+      </div>
+
+      <div class="case-setup-bar">
+        <div class="setup-col">
+          <label>选择样本或上传图片</label>
+          <div class="inline-group">
+            <select id="s3-sample-select"></select>
+            <input type="file" id="s3-file-input" accept="image/png,image/jpeg,image/webp" />
+          </div>
+        </div>
+        <div class="setup-col setup-col-grow">
+          <label>原始用户问题（原图与干预图使用相同问题与上下文）</label>
+          <input type="text" id="s3-question" value="请描述这张图片的主要内容。" placeholder="输入原始用户任务问题（必填）" />
+        </div>
+        <div class="setup-col setup-col-btn">
+          <label>&nbsp;</label>
+          <button id="s3-btn-create-case" class="btn-primary">载入图片并创建案例</button>
+        </div>
+      </div>
+
+      <div id="s3-stage-wrap" class="stage-wrap">
+        <div id="s3-empty-stage" class="stage-empty">
+          先在上方选择一张图片并点击「载入图片并创建案例」，即可在图片上拖拽框选区域、执行遮挡/模糊等干预操作。
+        </div>
+
+        <div id="s3-single-stage" class="single-stage hidden">
+          <div id="s3-canvas-box" class="canvas-box">
+            <img id="s3-img-display" alt="当前图片" draggable="false" />
+            <div id="s3-suspicious-layer" class="suspicious-layer"></div>
+            <div id="s3-selection-rect" class="selection-rect hidden"></div>
+          </div>
+        </div>
+
+        <div id="s3-split-stage" class="split-stage hidden">
+          <div class="split-pane">
+            <div class="split-title">原图基线</div>
+            <img id="s3-split-orig" alt="原图" />
+          </div>
+          <div class="split-pane">
+            <div class="split-title" id="s3-split-var-title">干预后图像</div>
+            <img id="s3-split-var" alt="干预后图像" />
+          </div>
+        </div>
+      </div>
+
+      <div class="region-bar">
+        <div id="s3-region-info" class="region-info">当前作用范围：<strong>整图</strong>（在原图上拖拽鼠标即可框选局部区域）</div>
+        <div class="region-actions">
+          <button id="s3-btn-clear-region" class="btn-sm">清除选区（切回整图）</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中列：干预操作选项 + 变体历史 -->
+    <section class="card step3-ops-card">
+      <div class="card-header">
+        <h2>干预操作</h2>
+        <span class="hint">后端 10 类图像变换</span>
+      </div>
+
+      <div id="s3-op-grid" class="op-grid"></div>
+      <div id="s3-op-params" class="op-params"></div>
+
+      <div class="op-submit-row">
+        <button id="s3-btn-add-step" class="btn-sm">+ 加入串联队列</button>
+        <button id="s3-btn-apply" class="btn-primary">生成干预图</button>
+      </div>
+
+      <div id="s3-queue-box" class="queue-box hidden">
+        <div class="queue-header">
+          <span>待串联操作队列（最多 10 步）</span>
+          <button id="s3-btn-clear-queue" class="btn-chip">清空</button>
+        </div>
+        <ol id="s3-queue-list" class="queue-list"></ol>
+      </div>
+
+      <div class="variants-section">
+        <div class="card-header">
+          <h3>已生成干预变体</h3>
+          <span id="s3-variant-count" class="hint">0 个</span>
+        </div>
+        <div id="s3-variant-list" class="variant-list">
+          <div class="muted-empty">暂无干预变体，选择操作后点击「生成干预图」。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右列：模型输出与多次结果对比 -->
+    <section class="card step3-compare-card">
+      <div class="card-header">
+        <div>
+          <h2>模型输出对比</h2>
+          <span class="hint">保留多次不同干预的输出，方便横向对照验证</span>
+        </div>
+        <button id="s3-btn-compare" class="btn-primary btn-compact" disabled>运行模型对比</button>
+      </div>
+
+      <div id="s3-compare-status" class="compare-status hidden"></div>
+
+      <div id="s3-baseline-card" class="baseline-card hidden">
+        <div class="baseline-header">
+          <span class="pill pill-info">原图基线输出</span>
+          <span id="s3-baseline-meta" class="hint"></span>
+        </div>
+        <div id="s3-baseline-text" class="model-output-text"></div>
+      </div>
+
+      <div id="s3-comparisons-list" class="comparisons-list">
+        <div class="muted-empty">
+          生成干预变体后，点击右上角「运行模型对比」调用本地视觉模型（原图 vs 干预图）。<br />
+          多次不同干预的输出都会并列保留在这里，方便你直接对比前后回答变化并记录人工判定。
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

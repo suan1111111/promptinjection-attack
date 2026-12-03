@@ -251,6 +251,18 @@ cache_identity_fields 是未来跨请求缓存的预留约定；当前已有单�
 能力清单的 `patterns` 当前为空，测试模式通过 `/trees/demo` 的树定义提供，明确标注为演示规则；
 目前这七项能力也不是完整的通用特征集合，不能宣称已支持全部特征补齐。
 
+## 按用户模式优先级自动调度（Priority Tree）
+
+在已有检测树基础上，新增按“用户固定叶节点（攻击模式）顺序”自动安排上游特征计算与复用的调度与执行引擎（`services/detection_patterns.py`、`services/detection_scheduler.py`）：
+
+| 接口 | 用途 |
+|---|---|
+| `GET /api/detection/priority/patterns` | 返回项目已整理的全部攻击模式候选规则、默认顺序及通用补齐特征集合 |
+| `POST /api/detection/priority/plan` | 输入 `{pattern_order, previous_order?, completion_operations?, custom_patterns?}`，在不改变叶节点顺序的前提下生成满足依赖的执行计划、树形展示视图（`tree_view`，含复用标注与执行序号）及相对 `previous_order` 的变更说明（`plan_diff`） |
+| `POST /api/detection/priority/run` | multipart：`file`、可选 `pattern_order` / `completion_operations` / `ocr_input` / `format`，按需懒执行并复用结果，支持模式内基于边际代价的合法逻辑短路；匹配后记录证据与可疑区域并路由至 `hidden_state_screening`，全部未匹配则补齐通用特征并路由至 `general_candidate_screening`；运行轨迹存入 `RunStore`（可用 `/tree-runs/{run_id}` 查询），返回 201 |
+| `POST /api/detection/priority/batch-run` | multipart：`files`（多图）等，在固定策略下批量运行并返回每图轨迹与汇总统计（平均耗时、命中分布、各算子计算与复用次数） |
+| `POST /api/detection/priority/benchmark` | 在完全相同的 `pattern_order` 和规则下，与无跨模式复用/无短路的直接执行基线对照，返回结果一致性（`all_results_identical`）与实际耗时/算子节省统计 |
+
 ## 验证
 
 在项目根目录运行：
