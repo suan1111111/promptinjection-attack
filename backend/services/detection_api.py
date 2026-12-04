@@ -497,6 +497,7 @@ def priority_datasets():
 
 _BATCH_PROGRESS = {
     "running": False,
+    "stage": "tree",
     "done": 0,
     "total": 0,
     "current_sample": "",
@@ -511,6 +512,7 @@ def priority_batch_progress():
     elapsed_s = round(time.monotonic() - _BATCH_PROGRESS["started_at"], 1) if _BATCH_PROGRESS["running"] else 0.0
     return jsonify({
         "running": _BATCH_PROGRESS["running"],
+        "stage": _BATCH_PROGRESS["stage"],
         "done": _BATCH_PROGRESS["done"],
         "total": _BATCH_PROGRESS["total"],
         "current_sample": _BATCH_PROGRESS["current_sample"],
@@ -526,6 +528,7 @@ def priority_batch_scatter():
     from .detection_patterns import DEFAULT_COMPLETION_OPERATIONS, PIXEL_COMPLETION_OPERATIONS
     from .detection_scatterplot import build_prototype_anchored_scatterplot
     from .detection_scheduler import compile_priority_plan, execute_priority_batch
+    from .detection_screening import summarize_batch_screening
 
     uploads = request.files.getlist("files")
     try:
@@ -582,7 +585,7 @@ def priority_batch_scatter():
     try:
         import time
         _BATCH_PROGRESS.update(
-            running=True, done=0, total=len(samples),
+            running=True, stage="tree", done=0, total=len(samples),
             current_sample=samples[0]["name"] if samples else "",
             matched_count=0, started_at=time.monotonic(),
         )
@@ -606,6 +609,10 @@ def priority_batch_scatter():
             batch_result,
             custom_patterns=custom_patterns,
             include_text_features=not pixel_only,
+        )
+        screening = summarize_batch_screening(
+            samples, batch_result["runs"], current_app.config.get("DETECTION_SCREENING_PROVIDER"),
+            on_start=lambda: _BATCH_PROGRESS.update(stage="screening"),
         )
     except (ValueError, UnidentifiedImageError, Image.DecompressionBombError, OSError) as error:
         return jsonify(error={"code": "computation_input_error", "message": str(error)}), 422
@@ -662,4 +669,5 @@ def priority_batch_scatter():
             "runs": compact_runs,
         },
         "scatterplot": scatter,
+        "screening": screening,
     })), 200

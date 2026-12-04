@@ -71,6 +71,15 @@ def create_app(enable_ocr: bool = True, enable_whisper: bool = True):
     app.register_blueprint(detection_bp)
     enabled_services.append('DetectionCatalog')
 
+    screening_artifact = os.environ.get('DETECTION_SCREENING_ARTIFACT_DIR', '').strip()
+    screening_question = os.environ.get('DETECTION_SCREENING_QUESTION', '').strip()
+    if screening_artifact and screening_question:
+        from services.detection_screening import make_rcs_screening_provider
+        app.config['DETECTION_SCREENING_PROVIDER'] = make_rcs_screening_provider(
+            screening_artifact, screening_question,
+            os.environ.get('DETECTION_SCREENING_PYTHON', '').strip() or None,
+        )
+
     from services.frequency_api import frequency_bp
     app.register_blueprint(frequency_bp)
     enabled_services.append('ImageFrequency')
