@@ -27,6 +27,7 @@
   </header>
 
   <main id="view-tree" class="workspace">
+    <div class="tree-column">
     <section class="tree-panel" aria-label="检测树">
       <div class="panel-toolbar tree-toolbar">
         <div class="legend" aria-label="树图图例">
@@ -77,6 +78,18 @@
       </div>
 
     </section>
+
+    <section class="timing-card" aria-labelledby="timing-heading">
+      <header class="side-card-header">
+        <h2 id="timing-heading">排序耗时变化</h2>
+        <span class="timing-legend">
+          <span id="timing-previous-key" hidden><i class="timing-legend-dot before" aria-hidden="true"></i> 上次</span>
+          <span><i class="timing-legend-dot after" aria-hidden="true"></i> 本次</span>
+        </span>
+      </header>
+      <div id="timing-chart" class="timing-chart"><p class="timing-empty">等待加载检测顺序</p></div>
+    </section>
+    </div>
 
     <aside class="analysis-sidebar" aria-label="批次工作区">
       <section class="batch-card" aria-labelledby="batch-heading">
@@ -150,10 +163,6 @@
                 <div><dt>复用节省</dt><dd id="stat-saved-ms">—</dd></div>
               </dl>
             </div>
-            <details id="diff-banner" class="side-disclosure plan-schedule" hidden>
-              <summary>上游调度变化</summary>
-              <div id="diff-items" class="plan-schedule-items"></div>
-            </details>
           </div>
         </details>
       </section>
@@ -350,10 +359,7 @@
 
   <div id="leaf-drag-preview" class="leaf-drag-preview" aria-hidden="true" hidden>
     <span class="drag-preview-rank"></span>
-    <span class="drag-preview-content">
-      <span class="drag-preview-label"></span>
-      <span class="drag-preview-timing"></span>
-    </span>
+    <span class="drag-preview-label"></span>
     <span class="drag-preview-grip">⠿</span>
   </div>
   <script type="module" src="/app.js"></script>
