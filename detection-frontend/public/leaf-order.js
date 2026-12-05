@@ -229,11 +229,6 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
       svg.setPointerCapture(event.pointerId);
       preview.querySelector('.drag-preview-label').textContent = leaf.dataset.leafLabel;
       preview.querySelector('.drag-preview-rank').textContent = 'P' + leaf.dataset.leafRank;
-      const timing = leaf.querySelector('.node-timing');
-      const previewTiming = preview.querySelector('.drag-preview-timing');
-      previewTiming.textContent = timing?.textContent || '';
-      previewTiming.classList.toggle('delta-good', Boolean(timing?.classList.contains('delta-good')));
-      previewTiming.classList.toggle('delta-warn', Boolean(timing?.classList.contains('delta-warn')));
       preview.style.width = drag.width + 'px';
       preview.style.height = drag.height + 'px';
       preview.style.fontSize = Math.max(10, 13 * drag.width / 154) + 'px';
