@@ -11,7 +11,7 @@ const state = {
   patternEvalMs: 0.05,
   timingMeta: null,
   plan: null,
-  planTimingChanges: null,
+  planTimingComparison: null,
   // Single-run report (either from single-image test or focused sample from batch)
   runReport: null,
   focusedSampleName: null,
@@ -363,11 +363,6 @@ const TREE_RUN_LABELS = {
   reused: '已复用', blocked: '受阻', skipped: '已跳过',
 };
 
-function nodeTransfers(node) {
-  if (!state.planTimingChanges) return [];
-  return (node.ops || []).map((op) => state.planTimingChanges.transfers.get(op)).filter(Boolean);
-}
-
 function renderTreeSvg() {
   const svg = document.getElementById('tree-svg');
   svg.setAttribute('width', String(Math.round(CANVAS_W * state.zoom)));
@@ -413,11 +408,6 @@ function renderTreeSvg() {
     const status = nodeRunStatus(node)?.status;
     const notice = status === 'matched' || status === 'blocked' ? TREE_RUN_LABELS[status] : '';
     const matched = status === 'matched' || (!state.runReport && leaf && hitMap[node.patternId] > 0);
-    const change = state.planTimingChanges?.steps.get(node.patternId);
-    const showCumulative = change && Math.abs(change.cumulativeDelta) >= Math.abs(change.stepDelta);
-    const delta = change ? formatCostDelta(showCumulative ? change.cumulativeDelta : change.stepDelta) : null;
-    const timing = delta ? `${showCumulative ? '累计' : '本步'} ${delta.text}`
-      : nodeTransfers(node).length ? '首算位置变化' : '';
     const emphasis = path.size && !path.has(node.id) && !notice ? 'off-path' : '';
     const classes = [
       'tree-node', `node-${node.role}`, emphasis,
@@ -425,17 +415,13 @@ function renderTreeSvg() {
       matched && 'has-match',
       status === 'blocked' && 'is-blocked',
     ].filter(Boolean).join(' ');
-    const label = [node.label, leaf && `顺序 ${rank}`, notice, delta ? `预估${timing}` : timing].filter(Boolean).join('，');
+    const label = [node.label, leaf && `顺序 ${rank}`, notice].filter(Boolean).join('，');
     const leafAttrs = leaf
       ? `data-leaf-id="${node.patternId}" aria-describedby="leaf-order-help" aria-keyshortcuts="ArrowUp ArrowDown" data-leaf-label="${escapeHtml(node.label)}" data-leaf-rank="${rank}"`
       : '';
     parts.push(`<g class="${classes}" data-node-id="${node.id}" tabindex="0" role="button" aria-expanded="${state.inspectorNodeId === node.id}" aria-controls="node-inspector" aria-label="${escapeHtml(label)}" ${leafAttrs}>
       <rect class="node-box" x="${left}" y="${top}" width="${node.w}" height="${node.h}" rx="10" />
-      <text class="node-label" x="${leaf ? node.x + 6 : node.x}" y="${node.y - (timing ? 7 : 0)}" text-anchor="middle" dominant-baseline="central">${node.label}</text>`);
-
-    if (timing) {
-      parts.push(`<text class="node-timing ${delta?.tone || ''}" x="${leaf ? node.x + 6 : node.x}" y="${node.y + 9}" text-anchor="middle" dominant-baseline="central" aria-hidden="true">${timing}</text>`);
-    }
+      <text class="node-label" x="${leaf ? node.x + 6 : node.x}" y="${node.y}" text-anchor="middle" dominant-baseline="central">${node.label}</text>`);
 
     if (leaf) {
       const gripX = left + node.w - 14;
@@ -452,6 +438,7 @@ function renderTreeSvg() {
   }
 
   svg.innerHTML = parts.join('');
+  highlightTimingRows();
   if (focusedNode) focusTreeNode(focusedNode);
   positionInspector();
   svg.querySelectorAll('.tree-node').forEach((element) => {
@@ -487,6 +474,7 @@ function selectTreeNode(id) {
   }
   renderTreeSvg();
   renderInspector();
+  revealTimingNode();
 }
 
 function positionInspector() {
@@ -521,19 +509,6 @@ function dismissInspector(restoreFocus = false) {
   document.querySelector(`#tree-svg [data-node-id="${CSS.escape(id)}"]`)?.setAttribute('aria-expanded', 'false');
   positionInspector();
   if (restoreFocus) focusTreeNode(id);
-}
-
-function renderEstimatedTime(ms, previousMs, deltaMs) {
-  const shown = fmtMs(ms);
-  const value = renderReading(shown);
-  if (!Number.isFinite(previousMs) || Math.abs(deltaMs) < 0.005) return value;
-  const delta = formatCostDelta(deltaMs);
-  const previousShown = fmtMs(previousMs);
-  const deltaReading = `<span class="${delta.tone}">${renderReading(delta.text)}</span>`;
-  if (previousShown === shown) {
-    return `<span title="调整前 ${previousMs} ms，调整后 ${ms} ms">${value}</span> ${deltaReading}`;
-  }
-  return `${renderReading(previousShown)} <span aria-hidden="true">→</span> ${value} ${deltaReading}`;
 }
 
 function renderBatchNodeTime(node) {
@@ -574,7 +549,6 @@ function renderInspector() {
   if (node.role === 'leaf') {
     const step = (state.plan?.pattern_steps || []).find((s) => s.pattern_id === node.patternId);
     const currMs = step ? (step.cumulative_cost_ms ?? step.marginal_estimated_cost_ms) : ctrlMs;
-    const change = state.planTimingChanges?.steps.get(node.patternId);
     // Group newly scheduled & reused ops by their visual tree nodes so names match the tree 1-to-1
     const reusedByNode = new Map();
     for (const r of (step?.reused_operations || [])) {
@@ -603,8 +577,8 @@ function renderInspector() {
         : '';
     box.innerHTML = `<div class="inspector-grid">
       <div class="inspector-item"><span>执行顺序</span><strong>P${step?.priority_rank ?? '—'}</strong></div>
-      <div class="inspector-item"><span title="从开始检测到本判断结束的预估耗时">累计预估</span><div class="inspector-time-value">${renderEstimatedTime(currMs, change?.before.cumulative_cost_ms, change?.cumulativeDelta)}</div></div>
-      <div class="inspector-item"><span title="本步骤新算和判断的预估耗时">本步预估</span><div class="inspector-time-value">${renderEstimatedTime(step?.marginal_estimated_cost_ms, change?.before.marginal_estimated_cost_ms, change?.stepDelta)}</div></div>
+      <div class="inspector-item"><span title="从开始检测到本判断结束的预估耗时">累计预估</span><div class="inspector-time-value">${renderReading(fmtMs(currMs))}</div></div>
+      <div class="inspector-item"><span title="本步骤新算和判断的预估耗时">本步预估</span><div class="inspector-time-value">${renderReading(fmtMs(step?.marginal_estimated_cost_ms))}</div></div>
       ${renderBatchNodeTime(node)}
       <div class="inspector-item"><span>本步新算</span><strong>${newNames}</strong></div>
       <div class="inspector-item"><span>本步复用</span><strong>${reusedNames}</strong></div>
@@ -616,11 +590,6 @@ function renderInspector() {
 
   const opsDetail = (node.ops || []).map((op) => `${opLabel(op)}: ${fmtMs(state.controlledCosts[op])}`).join(' | ') || '逻辑节点';
   const seq = nodeScheduleSeq(node);
-  const ownerLabel = (owner) => {
-    if (owner.pattern_id === '__completion__') return '通用补齐';
-    return `P${owner.priority_rank} ${state.patternsById[owner.pattern_id]?.label || owner.pattern_id}`;
-  };
-  const transfers = [...new Set(nodeTransfers(node).map(({ before, after }) => `${ownerLabel(before)} → ${ownerLabel(after)}`))];
   const aggComp = state.batchData?.batch?.aggregate?.operation_compute_counts || {};
   const aggReuse = state.batchData?.batch?.aggregate?.operation_reuse_counts || {};
   const batchOpStat = batchTotal > 0 && node.ops?.length
@@ -630,7 +599,6 @@ function renderInspector() {
   box.innerHTML = `<div class="inspector-grid">
     <div class="inspector-item"><span>执行序号</span><strong>${seq ?? '—'}</strong></div>
     ${node.ops?.length ? `<div class="inspector-item"><span>计算预估</span><div class="inspector-time-value">${renderReading(fmtMs(ctrlMs))}</div></div>` : ''}
-    ${transfers.length ? `<div class="inspector-item"><span title="首次计算并供后续判断复用的位置">首算位置</span><strong>${transfers.map(escapeHtml).join('<br>')}</strong></div>` : ''}
     ${renderBatchNodeTime(node)}
     <div class="inspector-item"><span>算子</span><strong>${opsDetail}</strong></div>
     ${runText ? `<div class="inspector-item"><span>运行状态</span><strong>${runText}</strong></div>` : ''}
@@ -1111,49 +1079,154 @@ function renderClusterDetail() {
   `;
 }
 
-// ---------------- Pattern Order Sidebar ----------------
+// ---------------- Order Timing ----------------
 
-function renderDiffBanner() {
-  const banner = document.getElementById('diff-banner');
-  const diff = state.plan?.plan_diff;
-  banner.hidden = !diff || (!diff.moved_earlier.length && !diff.moved_later.length);
-  banner.open = false;
-  if (banner.hidden) return;
-  const groupByTreeNode = (items) => {
-    const map = new Map();
-    for (const x of items) {
-      const nd = opTreeNode(x.operation_id);
-      const key = nd ? nd.id : x.operation_id;
-      if (!map.has(key)) {
-        map.set(key, {
-          nodeId: nd ? nd.id : null,
-          label: nd ? nd.label : opLabel(x.operation_id),
-        });
-      }
-    }
-    return [...map.values()];
-  };
-
-  const earlierNodes = groupByTreeNode(diff.moved_earlier);
-  const laterNodes = groupByTreeNode(diff.moved_later);
-  const item = (x, label, tone) => x.nodeId
-    ? `<button class="diff-tag ${tone}" type="button" data-focus-node="${x.nodeId}">${label} ${escapeHtml(x.label)}</button>`
-    : `<span class="diff-tag ${tone}">${label} ${escapeHtml(x.label)}</span>`;
-  document.getElementById('diff-items').innerHTML = [
-    ...earlierNodes.map((x) => item(x, '提前', 'diff-up')),
-    ...laterNodes.map((x) => item(x, '延后', 'diff-down')),
-  ].join('');
-
-  banner.querySelectorAll('[data-focus-node]').forEach((el) => {
-    el.addEventListener('click', () => {
-      state.selectedNodeId = el.getAttribute('data-focus-node');
-      state.inspectorNodeId = state.selectedNodeId;
-      renderTreeSvg();
-      focusTreeNode(state.selectedNodeId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      renderInspector();
-    });
+function highlightTimingRows() {
+  const id = state.selectedNodeId;
+  document.querySelectorAll('#timing-chart .timing-row').forEach((row) => {
+    const { timingNode, beforeOwner, afterOwner } = row.dataset;
+    const selected = Boolean(id && [timingNode, beforeOwner, afterOwner].includes(id));
+    row.classList.toggle('is-linked', selected);
+    if (row.hasAttribute('aria-pressed')) row.setAttribute('aria-pressed', String(selected));
   });
 }
+
+function revealTimingNode() {
+  document.querySelectorAll('#timing-chart .timing-rows').forEach((scroller) => {
+    const row = scroller.querySelector('.is-linked');
+    if (!row) return;
+    const bounds = scroller.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    if (item.top < bounds.top) scroller.scrollTop += item.top - bounds.top;
+    else if (item.bottom > bounds.bottom) scroller.scrollTop += item.bottom - bounds.bottom;
+  });
+}
+
+function prioritizeTimingRows(rows) {
+  const leading = new Set(rows.filter(({ impact }) => impact >= 0.005)
+    .sort((a, b) => b.impact - a.impact).slice(0, 3));
+  return [...leading, ...rows.filter((row) => !leading.has(row))];
+}
+
+function timingOwnerName(id) {
+  return id === '__completion__' ? '未匹配通用补齐' : (NODE_MAP[id]?.label || state.patternsById[id]?.label || id);
+}
+
+function renderTimingPair(ms, delta) {
+  const { text, tone } = formatCostDelta(delta);
+  const rounded = Number.isFinite(delta) && Math.abs(delta) >= 0.005
+    && Math.abs(delta) < (ms >= 1000 ? 10 : 0.1) && ms >= 10;
+  const change = delta === null ? '' : (tone ? text : '0 ms');
+  return `<span class="timing-pair">
+    <span class="timing-current">${rounded ? '<span aria-hidden="true">≈</span>' : ''}${renderReading(fmtMs(ms))}</span>
+    ${change ? `<span class="timing-change ${tone}">${renderReading(change)}</span>` : ''}
+  </span>`;
+}
+
+function renderLeafTimingTrack(beforeMs, afterMs, limit) {
+  const current = afterMs / limit * 100;
+  const previous = Number.isFinite(beforeMs) ? beforeMs / limit * 100 : null;
+  const delta = previous === null ? null : afterMs - beforeMs;
+  const { tone } = formatCostDelta(delta);
+  const distance = previous === null ? 0 : Math.abs(current - previous);
+  const overlap = previous !== null && distance < 1;
+  const comparison = previous === null ? '' : `<span class="timing-connector ${tone}" style="left:${Math.min(previous, current)}%;width:${distance}%"></span>
+    <span class="timing-dot before" style="left:${previous}%"></span>`;
+  const direction = overlap && tone ? `<span class="timing-direction ${tone}"></span>` : '';
+  return `<span class="timing-track${overlap ? ' same-position' : ''}" style="--current:${current}%" aria-hidden="true">
+    <span class="timing-duration"></span>${comparison}<span class="timing-dot after"></span>${direction}</span>`;
+}
+
+function renderComputeTrack(beforeMs, afterMs, limit, delta) {
+  const current = afterMs / limit * 100;
+  const previous = beforeMs === null ? null : beforeMs / limit * 100;
+  const { tone } = formatCostDelta(delta);
+  const comparison = previous === null ? '' : `<svg class="timing-start-connector ${tone}" viewBox="0 0 100 20" preserveAspectRatio="none" focusable="false">
+    <line x1="${previous}" y1="5" x2="${current}" y2="15" vector-effect="non-scaling-stroke" />
+    </svg><span class="timing-dot before" style="left:${previous}%"></span>`;
+  return `<span class="timing-track timing-start-track${previous === null ? '' : ' has-previous'}" style="--current:${current}%" aria-hidden="true">
+    ${comparison}<span class="timing-dot after"></span></span>`;
+}
+
+function renderTimingLeaves(steps) {
+  const rows = prioritizeTimingRows([...steps].map(([id, step]) => ({
+    id, ...step, impact: Math.max(Math.abs(step.stepDelta), Math.abs(step.cumulativeDelta)),
+  })));
+  const stepLimit = Math.max(1, ...rows.flatMap(({ before, after }) => [before?.marginal_estimated_cost_ms ?? 0, after.marginal_estimated_cost_ms]));
+  const cumulativeLimit = Math.max(1, ...rows.flatMap(({ before, after }) => [before?.cumulative_cost_ms ?? 0, after.cumulative_cost_ms]));
+  const items = rows.map(({ id, before, after, stepDelta, cumulativeDelta }) => {
+    const label = timingOwnerName(id);
+    const title = `${label}，第 ${after.priority_rank} 位。`
+      + `本步预估 ${fmtMs(after.marginal_estimated_cost_ms)}，累计到此 ${fmtMs(after.cumulative_cost_ms)}。`
+      + (before ? `与上次相比，本步 ${formatCostDelta(stepDelta).text}，累计 ${formatCostDelta(cumulativeDelta).text}。`
+        + `上次本步 ${fmtMs(before.marginal_estimated_cost_ms)}，累计 ${fmtMs(before.cumulative_cost_ms)}。` : '');
+    return `<button type="button" class="timing-row timing-leaf-row"
+      data-timing-node="${escapeHtml(id)}" aria-pressed="false" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">
+      <span class="timing-node-label"><span class="timing-rank">P${after.priority_rank}</span> ${escapeHtml(label)}</span>
+      <span class="timing-leaf-measure">
+        ${renderLeafTimingTrack(before?.marginal_estimated_cost_ms, after.marginal_estimated_cost_ms, stepLimit)}
+        ${renderTimingPair(after.marginal_estimated_cost_ms, stepDelta)}
+      </span>
+      <span class="timing-leaf-measure">
+        ${renderLeafTimingTrack(before?.cumulative_cost_ms, after.cumulative_cost_ms, cumulativeLimit)}
+        ${renderTimingPair(after.cumulative_cost_ms, cumulativeDelta)}
+      </span>
+    </button>`;
+  });
+  return `<section class="timing-leaves" aria-label="检测节点的本步和累计耗时">
+    <div class="timing-leaf-head" aria-hidden="true"><span>检测节点</span>
+      <span class="timing-scale-label"><span>本步</span><span>0–${fmtMs(stepLimit)}</span></span>
+      <span class="timing-scale-label"><span>累计到此</span><span>0–${fmtMs(cumulativeLimit)}</span></span></div>
+    <div class="timing-rows timing-leaf-rows">${items.join('')}</div>
+  </section>`;
+}
+
+function renderComputeTiming(operations) {
+  if (!operations.size) return '';
+  const ordered = [...operations].map(([operation, entry]) => {
+    const moved = Boolean(entry.before && entry.before.pattern_id !== entry.after.pattern_id);
+    const impact = Math.max(Math.abs(entry.delta), moved ? (state.controlledCosts[operation] ?? 0.005) : 0);
+    return { operation, ...entry, moved, impact };
+  }).sort((a, b) => a.after.execution_sequence - b.after.execution_sequence);
+  const limit = Math.max(1, ...ordered.flatMap(({ beforeMs, afterMs }) => [beforeMs ?? 0, afterMs]));
+  let lastRoute = '';
+  const items = prioritizeTimingRows(ordered).map(({ operation, before, after, beforeMs, afterMs, delta, moved }) => {
+    const track = renderComputeTrack(beforeMs, afterMs, limit, delta);
+    const currentOwner = timingOwnerName(after.pattern_id);
+    const previousOwner = before && timingOwnerName(before.pattern_id);
+    const routeKey = moved ? `${before.pattern_id}→${after.pattern_id}` : '';
+    const route = moved && routeKey !== lastRoute ? `<div class="timing-transfer-route" aria-hidden="true">
+      <span class="timing-route-caption">首次触发</span><span class="timing-route-node">${escapeHtml(previousOwner)}</span>
+      <span class="timing-route-arrow"></span><strong class="timing-route-node">${escapeHtml(currentOwner)}</strong></div>` : '';
+    lastRoute = routeKey;
+    const title = `${opLabel(operation)}，本次预计 ${fmtMs(afterMs)} 开始，由${currentOwner}首次触发。`
+      + (beforeMs !== null ? `上次 ${fmtMs(beforeMs)} 开始，由${previousOwner}首次触发，变化 ${formatCostDelta(delta).text}。` : '');
+    const id = opTreeNode(operation)?.id;
+    const tag = id ? 'button' : 'div';
+    const control = id ? `type="button" data-timing-node="${escapeHtml(id)}" aria-pressed="false" aria-label="${escapeHtml(title)}"` : '';
+    return `${route}<${tag} class="timing-row timing-compute-row" ${control} title="${escapeHtml(title)}"
+      data-before-owner="${escapeHtml(before?.pattern_id)}" data-after-owner="${escapeHtml(after.pattern_id)}">
+      <span class="timing-node-label">${escapeHtml(opLabel(operation))}</span>${track}${renderTimingPair(afterMs, delta)}</${tag}>`;
+  });
+  return `<section class="timing-compute" aria-labelledby="timing-compute-heading">
+    <header class="timing-compute-axis">
+      <h3 id="timing-compute-heading">计算开始时间</h3>
+      <span class="timing-ticks" aria-hidden="true"><span>0</span><span>${fmtMs(limit / 2)}</span><span>${fmtMs(limit)}</span></span>
+    </header>
+    <div class="timing-rows timing-compute-rows">${items.join('')}</div>
+  </section>`;
+}
+
+function renderTimingChart() {
+  const timing = state.planTimingComparison;
+  if (!timing) return;
+  document.getElementById('timing-previous-key').hidden = !timing.hasPreviousOrder;
+  document.getElementById('timing-chart').innerHTML = renderTimingLeaves(timing.steps)
+    + renderComputeTiming(timing.operations);
+  highlightTimingRows();
+}
+
+// ---------------- Pattern Order ----------------
 
 function updateStats() {
   const estimate = state.plan?.summary;
@@ -1196,7 +1269,7 @@ async function applyNewOrder(nextOrder, focusId = null, movement = null) {
   updateOrderControls();
   try {
     const [plan] = await Promise.all([requestPlan(nextOrder, state.currentOrder), movement]);
-    state.planTimingChanges = comparePlanTimings(state.plan, plan);
+    state.planTimingComparison = comparePlanTimings(state.plan, plan);
     state.currentOrder = nextOrder;
     state.plan = plan;
     state.runReport = null;
@@ -1213,8 +1286,7 @@ async function applyNewOrder(nextOrder, focusId = null, movement = null) {
       }
     }
     const position = focusId ? `已移至第 ${nextOrder.indexOf(focusId) + 1} 位` : '已更新顺序';
-    const changed = state.planTimingChanges.steps.size;
-    feedback.textContent = `${position} · ${changed ? `${changed} 个判断的耗时预估有变` : '耗时预估持平'}`;
+    feedback.textContent = position;
     return true;
   } catch (error) {
     await movement;
@@ -1246,7 +1318,7 @@ async function requestPlan(order, previousOrder = null) {
 
 function renderPlan() {
   updateStats();
-  renderDiffBanner();
+  renderTimingChart();
   renderTreeSvg();
   renderInspector();
   updateOrderControls();
@@ -1753,6 +1825,7 @@ async function init() {
 
     initStep3(sampData.samples);
     state.plan = await requestPlan(state.currentOrder);
+    state.planTimingComparison = comparePlanTimings(null, state.plan);
     const fitted = fitZoom(true);
     state.zoom = fitted >= 0.78 ? fitted : Math.max(0.72, fitZoom());
     renderPlan();
@@ -1779,6 +1852,26 @@ async function init() {
       const order = moveLeaf(state.currentOrder, id, to);
       return order === state.currentOrder ? false : applyNewOrder(order, id, movement);
     },
+  });
+
+  document.getElementById('timing-chart').addEventListener('click', (event) => {
+    const id = event.target.closest('[data-timing-node]')?.dataset.timingNode;
+    if (!id) return;
+    state.selectedNodeId = state.selectedNodeId === id ? null : id;
+    dismissInspector();
+    renderTreeSvg();
+    if (!state.selectedNodeId) return;
+    const viewport = document.getElementById('tree-viewport');
+    const nodeBox = document.querySelector(`#tree-svg [data-node-id="${CSS.escape(id)}"] .node-box`);
+    if (nodeBox) {
+      const bounds = viewport.getBoundingClientRect();
+      const node = nodeBox.getBoundingClientRect();
+      viewport.scrollBy({
+        left: Math.min(0, node.left - bounds.left) + Math.max(0, node.right - bounds.right + 12),
+        top: Math.min(0, node.top - bounds.top) + Math.max(0, node.bottom - bounds.bottom),
+      });
+    }
+    positionInspector();
   });
 
   // Tree zoom controls
@@ -1846,7 +1939,7 @@ async function init() {
     if (event.key === 'Escape' && state.inspectorNodeId) dismissInspector(true);
   });
   document.addEventListener('pointerdown', (event) => {
-    if (state.inspectorNodeId && !event.target.closest('.tree-panel')) dismissInspector();
+    if (state.inspectorNodeId && !event.target.closest('.tree-column')) dismissInspector();
   });
   document.getElementById('btn-clear-history')?.addEventListener('click', () => {
     state.batchHistory = [];
