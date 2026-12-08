@@ -10,7 +10,8 @@ import {
   setReviewQueue,
 } from './step3.js';
 import { initFeedbackUI, openOptimizeModal } from './feedback.js';
-import { bindLeafOrder, moveLeaf, treeEdgePath } from './leaf-order.js';
+import { bindLeafOrder, moveLeaf } from './leaf-order.js';
+import { animateTreeMotion, captureTreeMotion, routeTreeEdges } from './tree-edges.js';
 import { layoutLayeredTree } from './tree-layout.js';
 import { comparePlanTimings, summarizeNodeTimings } from './detection-timing.js';
 
@@ -591,8 +592,13 @@ function renderTreeSvg() {
   const hitMap = getBatchHitMap();
   const batchTotal = getBatchTotalCount();
   computeDynamicTreeLayout();
+  const nodes = [
+    ...TREE_NODES.filter((node) => node.role !== 'leaf'),
+    ...state.currentOrder.map((id) => NODE_MAP[id]).filter(Boolean),
+  ];
 
   const parts = [];
+  const mutedEdgeParts = [];
   const dashedEdgeParts = [];
   const solidEdgeParts = [];
 
@@ -613,7 +619,7 @@ function renderTreeSvg() {
     const chain = chains.get(key)?.chain || [fromId, toId];
     const firstHopY = yOf.get(chain[1]) ?? to.y;
     const lastHopY = yOf.get(chain[chain.length - 2]) ?? from.y;
-    visibleEdges.push({ fromId, toId, chain, key });
+    visibleEdges.push({ from, to, key });
     (outByNode.get(fromId) || outByNode.set(fromId, []).get(fromId)).push({ key, y: firstHopY });
     (inByNode.get(toId) || inByNode.set(toId, []).get(toId)).push({ key, y: lastHopY });
   }
@@ -627,57 +633,27 @@ function renderTreeSvg() {
     return ((i / (list.length - 1)) - 0.5) * maxSpan;
   };
 
-  // Build C1-smooth multi-column path: every hop shares the exact same inter-column [xRight, xLeft] span,
-  // so monotonically ordered outgoing ports are mathematically guaranteed NEVER to cross on departure!
-  const buildChainPath = (from, to, chain, yStart, yEnd) => {
-    const startLayer = from.depth ?? 0;
-    const xStart = from.x + from.w / 2;
-    const xEnd = to.x - to.w / 2;
-    if (chain.length <= 2) {
-      return { d: treeEdgePath(xStart, yStart, xEnd, yEnd), lastX: xStart, lastY: yStart };
-    }
-    const HALF_W = 66;
-    let d = `M ${xStart} ${yStart.toFixed(1)}`;
-    let curX = xStart;
-    let curY = yStart;
-    for (let k = 1; k < chain.length - 1; k += 1) {
-      const layer = startLayer + k;
-      const wpY = yOf.get(chain[k]) ?? yEnd;
-      const enterX = TREE_LAYER_X[layer] - HALF_W;
-      const exitX = TREE_LAYER_X[layer] + HALF_W;
-      const bend = (enterX - curX) * 0.52;
-      d += ` C ${(curX + bend).toFixed(1)} ${curY.toFixed(1)}, ${(enterX - bend).toFixed(1)} ${wpY.toFixed(1)}, ${enterX} ${wpY.toFixed(1)}`;
-      d += ` L ${exitX} ${wpY.toFixed(1)}`;
-      curX = exitX;
-      curY = wpY;
-    }
-    const finalBend = (xEnd - curX) * 0.52;
-    d += ` C ${(curX + finalBend).toFixed(1)} ${curY.toFixed(1)}, ${(xEnd - finalBend).toFixed(1)} ${yEnd.toFixed(1)}, ${xEnd} ${yEnd.toFixed(1)}`;
-    return { d, lastX: curX, lastY: curY };
-  };
+  const routes = routeTreeEdges(visibleEdges.map(({ from, to, key }) => ({
+    key, from, to,
+    kind: resolveDynamicEdgeKind(from.id, to.id),
+    y1: from.y + portOffset(outByNode.get(from.id), key, from.id === 'root' ? 76 : 14),
+    y2: to.y + portOffset(inByNode.get(to.id), key, 12),
+  })), nodes, TREE_LAYER_X, { chains, yOf });
 
-  for (const { fromId, toId, chain, key } of visibleEdges) {
-    const from = NODE_MAP[fromId];
-    const to = NODE_MAP[toId];
-    const kind = resolveDynamicEdgeKind(fromId, toId);
-    const x2 = to.x - to.w / 2;
-    const y1 = from.y + portOffset(outByNode.get(fromId), key, fromId === 'root' ? 76 : 14);
-    const y2 = to.y + portOffset(inByNode.get(toId), key, 12);
-    const { d, lastX, lastY } = buildChainPath(from, to, chain, y1, y2);
-    const emphasis = path.size ? (path.has(fromId) && path.has(toId) ? 'on-path' : 'off-path') : '';
-    const leafEdge = to.role === 'leaf' && chain.length <= 2
-      ? `data-leaf-edge="${to.patternId}" data-x1="${lastX}" data-y1="${lastY.toFixed(1)}" data-x2="${x2}" data-y2="${y2.toFixed(1)}"`
+  for (const { key, from, to, kind, path: drawing, prefix, tail, portX, portY } of routes) {
+    const emphasis = path.size ? (path.has(from.id) && path.has(to.id) ? 'on-path' : 'off-path') : '';
+    const leafEdge = to.role === 'leaf'
+      ? `data-leaf-edge="${to.patternId}" data-prefix="${prefix}" data-x1="${tail.x}" data-y1="${tail.y}" data-slope="${tail.slope}" data-x2="${portX}" data-y2="${portY}"`
       : '';
-    const edgeHtml = `<path class="tree-edge ${kind} ${emphasis}" d="${d}" ${leafEdge} />`;
-    if (kind === 'dashed') dashedEdgeParts.push(edgeHtml);
+    const edgeHtml = `<path class="tree-edge ${kind} ${emphasis}" data-tree-edge="${escapeHtml(key)}" d="${drawing}" ${leafEdge} />`;
+    if (emphasis === 'off-path') mutedEdgeParts.push(edgeHtml);
+    else if (kind === 'dashed') dashedEdgeParts.push(edgeHtml);
     else solidEdgeParts.push(edgeHtml);
   }
+  // Dim overlapping trunk paths together to keep the shared segment at the same opacity.
+  if (mutedEdgeParts.length) parts.push(`<g class="tree-edges-muted">${mutedEdgeParts.join('')}</g>`);
   parts.push(...dashedEdgeParts, ...solidEdgeParts);
 
-  const nodes = [
-    ...TREE_NODES.filter((node) => node.role !== 'leaf'),
-    ...state.currentOrder.map((id) => NODE_MAP[id]).filter(Boolean),
-  ];
   for (const node of nodes) {
     const leaf = node.role === 'leaf';
     const left = node.x - node.w / 2;
@@ -2787,7 +2763,11 @@ async function applyNewOrder(nextOrder, focusId = null, movement = null) {
     state.focusedSampleName = null;
     document.getElementById('run-summary')?.classList.add('hidden');
     renderTreeFocusChip();
+    const svg = document.getElementById('tree-svg');
+    const before = focusId && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? captureTreeMotion(svg) : null;
     renderPlan();
+    const animation = before ? animateTreeMotion(svg, before) : null;
     if (focusId && !document.getElementById('view-tree').classList.contains('hidden')) {
       const leaf = focusTreeNode(focusId);
       leaf?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -2796,6 +2776,7 @@ async function applyNewOrder(nextOrder, focusId = null, movement = null) {
         setTimeout(() => leaf.classList.remove('leaf-moved'), 1150);
       }
     }
+    await animation;
     return true;
   } catch (error) {
     await movement;

@@ -1,3 +1,5 @@
+import { treeEdgeTail } from './tree-edges.js';
+
 export function moveLeaf(order, id, to) {
   const from = order.indexOf(id);
   if (from < 0 || from === to || !Number.isInteger(to) || to < 0 || to >= order.length) return order;
@@ -5,11 +7,6 @@ export function moveLeaf(order, id, to) {
   next.splice(from, 1);
   next.splice(to, 0, id);
   return next;
-}
-
-export function treeEdgePath(x1, y1, x2, y2) {
-  const bend = (x2 - x1) * 0.52;
-  return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
 }
 
 export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, onStart, onTarget, onReorder }) {
@@ -31,9 +28,15 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
     const leaf = item.leaves[index];
     if (offset) leaf.style.transform = 'translateY(' + offset + 'px)';
     else leaf.style.removeProperty('transform');
-    for (const edge of item.links.get(leaf.dataset.leafId) || []) {
-      const { x1, y1, x2, y2 } = edge.dataset;
-      edge.setAttribute('d', treeEdgePath(Number(x1), Number(y1), Number(x2), Number(y2) + offset));
+    drawConnections(item, leaf.dataset.leafId, 0, offset);
+  }
+
+  function drawConnections(item, id, dx, dy, visible = true) {
+    for (const { edge, start, x, y, prefix } of item.links.get(id) || []) {
+      const endX = x + dx;
+      const show = visible && endX > start.x;
+      edge.classList.toggle('dragged-connection', !show);
+      if (show) edge.setAttribute('d', prefix + treeEdgeTail(start, endX, y + dy));
     }
   }
 
@@ -114,15 +117,23 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
       if (dy) {
         const lastScroll = viewport.scrollTop;
         viewport.scrollTop += dy / 3;
-        if (viewport.scrollTop !== lastScroll) updateTarget();
+        if (viewport.scrollTop !== lastScroll) {
+          updateTarget();
+          drawPreview(drag, drag.clientX - drag.offsetX, drag.clientY - drag.offsetY, drag.to !== null);
+        }
       }
     }
     drawMovements(drag, now);
     frame = requestAnimationFrame(nextFrame);
   }
 
-  function drawPreview(x, y) {
+  function drawPreview(item, x, y, connect) {
     preview.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+    const screen = svg.getScreenCTM();
+    if (!screen) return;
+    const point = new DOMPoint(x, y).matrixTransform(screen.inverse());
+    const slot = item.slots[item.from];
+    drawConnections(item, item.id, point.x - slot.x, point.y - slot.y, connect);
   }
 
   function animate(item, draw) {
@@ -151,15 +162,16 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
     await animate(item, (fraction) => {
       const canvas = svg.getBoundingClientRect();
       drawPreview(
+        item,
         interpolate(startX, canvas.left + target.left, fraction),
         interpolate(startY, canvas.top + target.center - item.height / 2, fraction),
+        item.to !== null,
       );
     });
     const offset = target.y - item.slots[item.from].y;
     drawLeaf(item, item.from, offset);
     Object.assign(item.movements[item.from], { offset, target: offset });
     item.leaves[item.from].classList.remove('leaf-dragging');
-    (item.links.get(item.id) || []).forEach((edge) => edge.classList.remove('dragged-connection'));
     svg.classList.remove('reordering');
     preview.hidden = true;
   }
@@ -209,6 +221,7 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
       const box = item.querySelector('.node-box');
       const bounds = box.getBoundingClientRect();
       return {
+        x: Number(box.getAttribute('x')),
         y: Number(box.getAttribute('y')),
         center: bounds.top + bounds.height / 2 - canvas.top,
         left: bounds.left - canvas.left,
@@ -216,9 +229,9 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
     });
     const links = new Map();
     for (const edge of svg.querySelectorAll('[data-leaf-edge]')) {
-      const id = edge.dataset.leafEdge;
+      const { leafEdge: id, prefix, x1, y1, x2, y2, slope } = edge.dataset;
       const current = links.get(id) || [];
-      current.push(edge);
+      current.push({ edge, prefix, start: { x: Number(x1), y: Number(y1), slope: Number(slope) }, x: Number(x2), y: Number(y2) });
       links.set(id, current);
     }
     const rect = leaf.querySelector('.node-box').getBoundingClientRect();
@@ -239,7 +252,6 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
       drag.active = true;
       const leaf = drag.leaves[drag.from];
       leaf.classList.add('leaf-dragging');
-      (drag.links.get(drag.id) || []).forEach((edge) => edge.classList.add('dragged-connection'));
       svg.classList.add('reordering');
       svg.setPointerCapture(event.pointerId);
       preview.querySelector('.drag-preview-label').textContent = leaf.dataset.leafLabel;
@@ -253,8 +265,8 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
     }
     drag.clientX = clientX;
     drag.clientY = clientY;
-    drawPreview(clientX - drag.offsetX, clientY - drag.offsetY);
     updateTarget();
+    drawPreview(drag, clientX - drag.offsetX, clientY - drag.offsetY, drag.to !== null);
   });
   window.addEventListener('pointerup', (event) => void finish(event, true));
   window.addEventListener('pointercancel', (event) => void finish(event));

@@ -297,6 +297,12 @@ body {
   flex-wrap: wrap;
   flex-shrink: 0;
 }
+.tree-panel {
+  --tree-edge-first: #6d87a5;
+  --tree-edge-reuse: #9fa0a2;
+  --tree-edge-first-width: 2px;
+  --tree-edge-reuse-width: 1.5px;
+}
 .tree-toolbar { background: var(--surface); }
 
 .toolbar-right {
@@ -365,8 +371,13 @@ body {
   transform: rotate(45deg);
   border: 1px solid #881337;
 }
-.line-solid { width: 14px; height: 2px; background: #64748b; display: inline-block; }
-.line-dashed { width: 14px; height: 0; border-top: 2px dashed #64748b; display: inline-block; }
+.line-solid,
+.line-dashed { display: inline-block; width: 14px; }
+.line-solid { height: var(--tree-edge-first-width); background: var(--tree-edge-first); }
+.line-dashed {
+  height: var(--tree-edge-reuse-width);
+  background: repeating-linear-gradient(to right, var(--tree-edge-reuse) 0 5px, transparent 5px 9px);
+}
 
 .zoom-controls {
   display: flex;
@@ -442,10 +453,10 @@ button.diff-tag:hover { text-decoration: underline; }
   margin-inline: auto;
 }
 
-.tree-edge { fill: none; stroke: #a7b5c7; stroke-width: 1.6; }
-.tree-edge.dashed { stroke-dasharray: 5 4; }
+.tree-edge { fill: none; stroke: var(--tree-edge-first); stroke-width: var(--tree-edge-first-width); }
+.tree-edge.dashed { stroke: var(--tree-edge-reuse); stroke-width: var(--tree-edge-reuse-width); stroke-dasharray: 5 4; }
 .tree-edge.on-path { stroke: #2563eb; stroke-width: 2.5; }
-.tree-edge.off-path { opacity: .2; }
+.tree-edges-muted { opacity: .2; }
 .tree-edge.dragged-connection { opacity: 0; }
 .leaf-rail { fill: #fffaf3; stroke: #f3dfc4; }
 .reordering .leaf-rail { fill: #eff6ff; stroke: #bfdbfe; }
