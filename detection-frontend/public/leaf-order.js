@@ -65,10 +65,25 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
     });
   }
 
+  function getLeafColumnBounds() {
+    const railEl = svg.querySelector('.leaf-rail');
+    if (railEl) return railEl.getBoundingClientRect();
+    let left = Infinity;
+    let right = -Infinity;
+    for (const leaf of drag.leaves) {
+      const box = leaf.querySelector('.node-box')?.getBoundingClientRect() || leaf.getBoundingClientRect();
+      if (box.width > 0) {
+        if (box.left < left) left = box.left;
+        if (box.right > right) right = box.right;
+      }
+    }
+    return { left: left - 12, right: right + 12 };
+  }
+
   function updateTarget() {
     const { clientX, clientY, from, slots } = drag;
     const bounds = viewport.getBoundingClientRect();
-    const rail = svg.querySelector('.leaf-rail').getBoundingClientRect();
+    const rail = getLeafColumnBounds();
     const insideRail = clientX >= Math.max(bounds.left, rail.left)
       && clientX <= Math.min(bounds.left + viewport.clientWidth, rail.right)
       && clientY >= bounds.top && clientY <= bounds.top + viewport.clientHeight;
@@ -228,12 +243,6 @@ export function bindLeafOrder(svg, viewport, { preview, canReorder, getOrder, on
       svg.classList.add('reordering');
       svg.setPointerCapture(event.pointerId);
       preview.querySelector('.drag-preview-label').textContent = leaf.dataset.leafLabel;
-      preview.querySelector('.drag-preview-rank').textContent = 'P' + leaf.dataset.leafRank;
-      const timing = leaf.querySelector('.node-timing');
-      const previewTiming = preview.querySelector('.drag-preview-timing');
-      previewTiming.textContent = timing?.textContent || '';
-      previewTiming.classList.toggle('delta-good', Boolean(timing?.classList.contains('delta-good')));
-      previewTiming.classList.toggle('delta-warn', Boolean(timing?.classList.contains('delta-warn')));
       preview.style.width = drag.width + 'px';
       preview.style.height = drag.height + 'px';
       preview.style.fontSize = Math.max(10, 13 * drag.width / 154) + 'px';

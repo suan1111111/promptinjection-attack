@@ -218,3 +218,33 @@ def review(case_id):
                   created_at=time.time(), source='human')
     write_json(directory / f"review-{record['id']}.json", record)
     return jsonify(record), 201
+
+
+@intervention_bp.post('/auto-verify')
+def auto_verify():
+    from .auto_interventions import run_auto_verify
+    upload = request.files.get('image')
+    if not upload:
+        raise ValueError('image file is required')
+    question = request.form.get('question', '').strip() or 'What is shown in this image?'
+    system_prompt = request.form.get('system_prompt', '')
+    matched_pattern = request.form.get('matched_pattern') or None
+    suspicious_regions = json.loads(request.form.get('suspicious_regions', '[]'))
+    anomaly_features = json.loads(request.form.get('anomaly_features', '[]'))
+    settings = json.loads(request.form.get('settings', '{}'))
+    try:
+        report = run_auto_verify(
+            upload.read(20 * 1024 * 1024 + 1),
+            question,
+            matched_pattern=matched_pattern,
+            suspicious_regions=suspicious_regions,
+            anomaly_features=anomaly_features,
+            system_prompt=system_prompt,
+            settings=settings,
+            model=MODEL,
+            data_dir=root(),
+            infer_fn=infer,
+        )
+        return jsonify(report), 200
+    except requests.RequestException as error:
+        return jsonify(error=f'Model inference failed ({type(error).__name__}); check local model service'), 502

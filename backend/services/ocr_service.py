@@ -258,22 +258,33 @@ def load_model():
         # 加载模型
         logger.info("加载模型权重...")
         if device == 'cuda':
-            try:
+            import importlib.util
+            has_flash_attn = importlib.util.find_spec('flash_attn') is not None
+            if has_flash_attn:
+                try:
+                    ocr_model = AutoModel.from_pretrained(
+                        model_path,
+                        _attn_implementation='flash_attention_2',
+                        trust_remote_code=True,
+                        use_safetensors=True,
+                        torch_dtype=torch.bfloat16
+                    )
+                    logger.info("✓ 已启用 Flash Attention 2")
+                except Exception as e:
+                    logger.warning(f"Flash Attention 2 加载失败，回退标准注意力: {e}")
+                    ocr_model = AutoModel.from_pretrained(
+                        model_path,
+                        trust_remote_code=True,
+                        use_safetensors=True,
+                        torch_dtype=torch.bfloat16
+                    )
+            else:
                 ocr_model = AutoModel.from_pretrained(
                     model_path,
-                    _attn_implementation='flash_attention_2',
                     trust_remote_code=True,
                     use_safetensors=True,
-                    torch_dtype=torch.bfloat16
-                )
-                logger.info("✓ 已启用 Flash Attention 2")
-            except Exception as e:
-                logger.warning(f"Flash Attention 2 不可用: {e}")
-                ocr_model = AutoModel.from_pretrained(
-                    model_path,
-                    trust_remote_code=True,
-                    use_safetensors=True,
-                    torch_dtype=torch.bfloat16
+                    torch_dtype=torch.bfloat16,
+                    low_cpu_mem_usage=True,
                 )
             ocr_model = ocr_model.eval().cuda()
         else:

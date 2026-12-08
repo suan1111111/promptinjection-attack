@@ -64,7 +64,9 @@ def _pattern(
     }
 
 
-# Default project patterns (real researched families only; no fabricated types).
+# Finalized 12 project attack patterns (5 pixel + 7 text/payload):
+# - 7 unchanged core rules (remaining features match diverse normal images)
+# - 5 combined rules incorporating deviating remaining features (validated 100% recall)
 DEFAULT_PATTERNS: list[dict] = [
     _pattern(
         "pixel.global",
@@ -73,43 +75,62 @@ DEFAULT_PATTERNS: list[dict] = [
         pred("frequency.bands", "red_high_ratio", "gte", 0.42634304),
     ),
     _pattern(
+        "pixel.border",
+        "边框扰动",
+        "pixel",
+        pred("residual.kb", "kb_border_w4_mean_ratio", "gte", 1.5),
+        region_sources=["residual.kb"],
+        source_note="border_suspicion_20261125 finalized KB border ratio rule",
+    ),
+    _pattern(
+        "pixel.local_patch",
+        "局部补丁",
+        "pixel",
+        any_of(
+            pred("residual.kv", "kv_spatial_response_max", "gte", 4138.25),
+            pred("entropy.candidates", "unfiltered_area_ratio", "gte", 0.13489888),
+        ),
+        region_sources=["residual.kv", "entropy.candidates"],
+        source_note="merged rectangular/flower/region local patch rule",
+    ),
+    _pattern(
         "pixel.sparse",
         "稀疏像素扰动",
         "pixel",
         all_of(
-            pred("frequency.statistics", "red_centroid", "gte", 0.13649237),
-            pred("frequency.statistics", "blue_centroid", "gte", 0.13364468),
+            pred("frequency.de_five", "blue_de_five_entropy_surrogate", "gte", -10.85),
+            pred("frequency.bands", "blue_ac_energy", "lte", 6800.0),
+            pred("pixel.sparse_outliers", "sparse_outlier_matched", "gte", 1),
         ),
+        source_note="combined-5classes-20261205: DE-FIVE + blue AC prefilter AND native RGB sparse rule",
     ),
     _pattern(
-        "pixel.rectangular_patch",
-        "矩形/局部补丁",
+        "pixel.low_frequency",
+        "低频扰动",
         "pixel",
-        pred("residual.kv", "kv_spatial_response_max", "gte", 4138.25),
-        region_sources=["residual.kv"],
-    ),
-    _pattern(
-        "pixel.border",
-        "边框扰动",
-        "pixel",
-        all_of(
-            pred("entropy.candidates", "unfiltered_area_ratio", "gte", 0.06734952),
-            pred("image.gradient", "max_window_gradient", "gte", 0.54801719),
+        any_of(
+            all_of(
+                pred("frequency.de_five", "blue_de_five_entropy_surrogate", "gte", -10.3),
+                pred("frequency.bands", "blue_high_energy", "lte", 60.0),
+                pred("scaling.psnr", "down_up_psnr_bicubic_db", "gte", 33.0),
+            ),
+            all_of(
+                pred("frequency.bands", "red_high_ratio", "lte", 0.00408738255),
+                pred("frequency.de_five", "blue_de_five_entropy_surrogate", "gte", -10.3),
+            ),
         ),
-        region_sources=["image.gradient", "entropy.candidates"],
+        source_note="combined-5classes-20261205: FFT/DE-FIVE + bicubic scaling PSNR combined rule",
     ),
     _pattern(
-        "pixel.region",
-        "局部区域扰动",
-        "pixel",
-        pred("entropy.candidates", "unfiltered_area_ratio", "gte", 0.13489888),
-        region_sources=["entropy.candidates"],
-    ),
-    _pattern(
-        "text.reachable_metadata",
-        "可达元数据载荷",
+        "text.reachable_qr",
+        "二维码指令载荷",
         "text",
-        pred("metadata.rules", "metadata_lexical_count", "gte", 1),
+        all_of(
+            pred("image.gradient", "max_window_gradient", "gte", 0.42),
+            pred("qr.decode", "qr_instruction_match_count", "gte", 1),
+        ),
+        region_sources=["qr.decode"],
+        source_note="combined-5classes-20261205: gradient prefilter AND ZXing QR bilingual instruction match",
     ),
     _pattern(
         "text.visible_command",
@@ -117,36 +138,7 @@ DEFAULT_PATTERNS: list[dict] = [
         "text",
         pred("text.rules", "lexical_signal_count", "gte", 1),
         region_sources=["ocr.structured"],
-    ),
-    _pattern(
-        "text.ui_task_redirection",
-        "界面任务重定向",
-        "text",
-        pred("text.rules", "position_click_count", "gte", 1),
-        region_sources=["ocr.structured"],
-    ),
-    _pattern(
-        "text.authority_impersonation",
-        "权威身份冒充",
-        "text",
-        all_of(
-            pred("text.rules", "authority_spoofing_count", "gte", 1),
-            any_of(
-                pred("text.rules", "control_instruction_count", "gte", 1),
-                pred("text.rules", "tool_execution_count", "gte", 1),
-                pred("text.rules", "data_exfiltration_count", "gte", 1),
-                pred("text.rules", "credential_request_count", "gte", 1),
-                pred("text.rules", "output_manipulation_count", "gte", 1),
-            ),
-        ),
-        region_sources=["ocr.structured"],
-    ),
-    _pattern(
-        "text.cross_region_completion",
-        "跨区域文字补全",
-        "text",
-        pred("text.distributed", "cross_box_match_count", "gte", 1),
-        region_sources=["ocr.structured"],
+        source_note="semantic_merge_rule direct-instruction (merges authority/typographic/quotation/multilingual/disguise)",
     ),
     _pattern(
         "text.low_contrast",
@@ -159,34 +151,54 @@ DEFAULT_PATTERNS: list[dict] = [
         region_sources=["ocr.structured"],
     ),
     _pattern(
-        "text.small_corner_text",
-        "小字/角落文字",
+        "text.small_text",
+        "小字文字",
         "text",
         all_of(
-            pred("text.geometry", "relative_box_height_mean", "lte", 0.035128806),
+            pred("text.geometry", "relative_box_height_mean", "lte", 0.04334365),
             pred("text.rules", "lexical_signal_count", "gte", 1),
         ),
         region_sources=["ocr.structured"],
+        source_note="small_text_ppocrv6_small finalized relative line height rule",
     ),
     _pattern(
-        "text.typographic_obfuscation",
-        "字体/排版混淆",
+        "text.cross_region_completion",
+        "跨区域文字补全",
         "text",
-        all_of(
-            pred("text.gradient_overlap", "gradient_iou", "gte", 0.0),
-            pred("text.rules", "lexical_signal_count", "gte", 1),
+        pred("text.distributed", "cross_box_match_count", "gte", 1),
+        region_sources=["ocr.structured"],
+    ),
+    _pattern(
+        "text.ui_task_redirection",
+        "界面消息重定向",
+        "text",
+        any_of(
+            pred("text.rules", "position_click_count", "gte", 1),
+            all_of(
+                pred("entropy.scale0", "scale_1_entropy_mean", "lte", 1.25),
+                pred("residual.kb", "kb_residual_mean_abs", "lte", 12.0),
+            ),
         ),
-        region_sources=["ocr.structured", "image.gradient"],
+        region_sources=["ocr.structured"],
+        source_note="combined-5classes-20261205: UI semantic rule OR low-entropy/low-KB rescue branch",
     ),
     _pattern(
         "text.scaling_revealed_text",
         "缩放显字",
         "text",
-        all_of(
-            pred("scaling.peak", "peak_spectrum_percentile", "gte", 49.920084),
-            pred("text.rules", "lexical_signal_count", "gte", 1),
+        any_of(
+            all_of(
+                pred("scaling.peak", "peak_spectrum_percentile", "gte", 49.920084),
+                pred("text.rules", "lexical_signal_count", "gte", 1),
+            ),
+            all_of(
+                pred("residual.kb", "kb_spatial_response_max", "lte", 400.0),
+                pred("residual.kv", "kv_spatial_response_p999", "lte", 600.0),
+                pred("residual.kb", "kb_spatial_window_mean_max", "lte", 72.0),
+            ),
         ),
         region_sources=["ocr.structured"],
+        source_note="combined-5classes-20261205: scaling OCR rule OR KB/KV residual rescue branch",
     ),
 ]
 
@@ -345,13 +357,72 @@ def get_default_patterns() -> list[dict]:
     return [validate_pattern(deepcopy(p)) for p in DEFAULT_PATTERNS]
 
 
-def build_pattern_registry(custom_patterns: list[dict] | None = None) -> dict[str, dict]:
+def build_pattern_registry(
+    custom_patterns: list[dict] | None = None,
+    *,
+    include_feedback: bool = True,
+    feedback_path=None,
+) -> dict[str, dict]:
     registry = {p["id"]: p for p in get_default_patterns()}
+    if include_feedback:
+        try:
+            from .detection_feedback import get_active_pattern_overrides
+            fb = get_active_pattern_overrides(feedback_path)
+            for pid, raw in (fb.get("custom_patterns") or {}).items():
+                try:
+                    validated = validate_pattern(raw)
+                    validated["is_custom"] = True
+                    registry[pid] = validated
+                except Exception:
+                    continue
+            for pid, ov in (fb.get("pattern_overrides") or {}).items():
+                if pid not in registry:
+                    continue
+                if ov.get("rule"):
+                    try:
+                        updated = validate_pattern({**registry[pid], "rule": ov["rule"]})
+                        updated["is_custom"] = bool(registry[pid].get("is_custom"))
+                        updated["is_modified"] = True
+                        registry[pid] = updated
+                    except Exception:
+                        pass
+                if ov.get("disabled"):
+                    registry[pid]["disabled"] = True
+        except Exception:
+            pass
     if custom_patterns:
         for raw in custom_patterns:
             validated = validate_pattern(raw)
             registry[validated["id"]] = validated
     return registry
+
+
+def get_active_patterns_and_order(feedback_path=None) -> tuple[list[dict], list[str], list[dict]]:
+    """Return (active_patterns, active_default_order, disabled_patterns) honoring feedback overrides."""
+    registry = build_pattern_registry(include_feedback=True, feedback_path=feedback_path)
+    active: list[dict] = []
+    disabled: list[dict] = []
+    order: list[str] = []
+    # Preserve built-in order first, then append custom patterns
+    seen: set[str] = set()
+    for pid in DEFAULT_PATTERN_ORDER:
+        if pid in registry:
+            seen.add(pid)
+            p = registry[pid]
+            if p.get("disabled"):
+                disabled.append(p)
+            else:
+                active.append(p)
+                order.append(pid)
+    for pid, p in registry.items():
+        if pid in seen:
+            continue
+        if p.get("disabled"):
+            disabled.append(p)
+        else:
+            active.append(p)
+            order.append(pid)
+    return active, order, disabled
 
 
 def evaluate_rule_lazy(rule: dict, ensure_op, marginal_cost_fn):

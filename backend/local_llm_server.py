@@ -27,8 +27,8 @@ _model = None
 _processor = None
 _loaded_id = None
 torch = None  # Keep model listing/startup independent of heavy inference imports.
-_load_lock = threading.Lock()
-_generation_lock = threading.Lock()
+_load_lock = threading.RLock()
+_generation_lock = threading.RLock()
 
 
 def load_model(model_id=MODEL_ID):
@@ -39,9 +39,7 @@ def load_model(model_id=MODEL_ID):
         import torch as torch_runtime
         torch = torch_runtime
     if _model is not None and _loaded_id != model_id:
-        _model = _tokenizer = _processor = None
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        unload_model()
     if _model is None:
         with _load_lock:
             if _model is None:
@@ -92,14 +90,25 @@ def load_model(model_id=MODEL_ID):
 
 def unload_model():
     global _tokenizer, _model, _processor, _loaded_id
+    import gc
     with _generation_lock:
+        if _model is not None:
+            try:
+                from accelerate.hooks import remove_hook_from_module
+                remove_hook_from_module(_model, recurse=True)
+            except Exception:
+                pass
         _model = None
         _tokenizer = None
         _processor = None
         _loaded_id = None
+        gc.collect()
         if torch is not None and torch.cuda.is_available():
+            torch.cuda.synchronize()
             torch.cuda.empty_cache()
             torch.cuda.ipc_collect()
+            gc.collect()
+            torch.cuda.empty_cache()
 
 
 @app.post("/admin/unload")

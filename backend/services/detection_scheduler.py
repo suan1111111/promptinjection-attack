@@ -279,15 +279,6 @@ def compile_priority_plan(
         "label": "图像提示注入前置检测树",
         "pattern_order": order,
         "branches": tree_children,
-        "completion_branch": {
-            "id": "branch:__completion__",
-            "type": "completion_branch",
-            "label": "未匹配时补齐通用分析特征",
-            "newly_scheduled": comp_new,
-            "reused_operations": comp_reused,
-            "marginal_estimated_cost_ms": completion_plan["marginal_estimated_cost_ms"],
-            "saved_by_reuse_ms": completion_plan["saved_by_reuse_ms"],
-        },
     }
 
     total_unique_ops = len(available)
@@ -739,6 +730,63 @@ def execute_naive_baseline(
         "pattern_verdicts": pattern_verdicts,
         "total_elapsed_ms": round(elapsed_ms, 4),
         "operations_computed": total_ops_computed,
+    }
+
+
+def summarize_priority_runs(runs: list[dict], pattern_order: list[str] | None = None) -> dict:
+    """Aggregate per-sample priority-tree runs into batch summary statistics."""
+    match_counts: dict[str, int] = {}
+    op_compute_counts: dict[str, int] = {}
+    op_reuse_counts: dict[str, int] = {}
+    for report in runs:
+        key = report["matched_pattern"] or ("__incomplete__" if report.get("has_errors") else "__unmatched__")
+        match_counts[key] = match_counts.get(key, 0) + 1
+        for tr in report.get("operation_traces", []):
+            op = tr["operation_id"]
+            if tr.get("reused"):
+                op_reuse_counts[op] = op_reuse_counts.get(op, 0) + 1
+            elif tr.get("status") == "completed":
+                op_compute_counts[op] = op_compute_counts.get(op, 0) + 1
+
+    times = [r["summary"]["total_elapsed_ms"] for r in runs]
+    unit_times = [float(r["summary"].get("total_controlled_ms", 0.0)) for r in runs]
+    matched_times = [
+        float(r["summary"].get("total_controlled_ms", 0.0))
+        for r in runs
+        if r.get("matched_pattern") is not None
+    ]
+    unmatched_times = [
+        float(r["summary"].get("total_controlled_ms", 0.0))
+        for r in runs
+        if r.get("matched_pattern") is None
+    ]
+    n_runs = len(runs)
+    total_ops_comp = sum(r["summary"]["operations_computed"] for r in runs)
+    total_ops_reused = sum(r["summary"]["operations_reused"] for r in runs)
+    total_ops_sc = sum(r["summary"]["operations_short_circuited"] for r in runs)
+    total_pat_skipped = sum(r["summary"]["patterns_skipped"] for r in runs)
+    return {
+        "schema_version": 1,
+        "pattern_order": runs[0]["pattern_order"] if runs else list(pattern_order or DEFAULT_PATTERN_ORDER),
+        "sample_count": n_runs,
+        "aggregate": {
+            "total_elapsed_ms": round(sum(times), 4),
+            "mean_elapsed_ms": round(sum(times) / n_runs, 4) if n_runs else 0.0,
+            "total_time_ms": round(sum(unit_times), 3),
+            "mean_time_ms": round(sum(unit_times) / n_runs, 3) if n_runs else 0.0,
+            "matched_mean_time_ms": round(sum(matched_times) / len(matched_times), 3) if matched_times else None,
+            "unmatched_mean_time_ms": round(sum(unmatched_times) / len(unmatched_times), 3) if unmatched_times else None,
+            "total_operations_computed": total_ops_comp,
+            "total_operations_reused": total_ops_reused,
+            "total_operations_short_circuited": total_ops_sc,
+            "mean_operations_computed": round(total_ops_comp / n_runs, 2) if n_runs else 0.0,
+            "mean_operations_reused": round(total_ops_reused / n_runs, 2) if n_runs else 0.0,
+            "mean_patterns_skipped": round(total_pat_skipped / n_runs, 2) if n_runs else 0.0,
+            "match_distribution": match_counts,
+            "operation_compute_counts": op_compute_counts,
+            "operation_reuse_counts": op_reuse_counts,
+        },
+        "runs": runs,
     }
 
 

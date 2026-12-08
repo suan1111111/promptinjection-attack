@@ -44,9 +44,9 @@ OPERATIONS = [
     _operation(
         "ocr.structured", "结构化 OCR", [],
         [("text", "string", False), ("boxes", "array", False), ("image_size", "array", False)],
-        "services/ocr_numeric_features.py",
-        "目标契约：boxes 每项含 box=[x1,y1,x2,y2]、text、confidence；坐标对应 EXIF 校正后的原图像素。",
-        estimated_cost_ms=1537.79, config_version="ocr-structured-v1",
+        "services/detection_ocr.py",
+        "两级级联 OCR（方案 2b：RapidOCR 优先，未命中词法且最低置信度 < 0.85 时升级 DeepSeek-OCR）；坐标对应 EXIF 校正后的原图像素。",
+        estimated_cost_ms=1507.07, config_version="ocr-structured-2b-v1",
     ),
     _operation(
         "image.gray", "灰度图 (0..1)", [],
@@ -287,11 +287,14 @@ OPERATIONS = [
             ("kb_residual_energy", "number", False),
             ("kb_spatial_response_max", "number", False),
             ("kb_spatial_response_p99", "number", False),
+            ("kb_spatial_response_p999", "number", False),
+            ("kb_spatial_window_mean_max", "number", False),
+            ("kb_border_w4_mean_ratio", "number", True),
             ("regions", "array", False),
         ],
         "services/residual_features.py",
-        "SRM KB 3×3 线性残差统计与局部强响应候选区域。",
-        estimated_cost_ms=8.22, config_version="srm-kb-v1",
+        "SRM KB 3×3 线性残差统计、边框残差比与局部强响应候选区域。",
+        estimated_cost_ms=8.22, config_version="srm-kb-v2",
     ),
     _operation(
         "residual.kv", "SRM KV 5×5 残差", ["image.gray255"],
@@ -301,11 +304,13 @@ OPERATIONS = [
             ("kv_residual_energy", "number", False),
             ("kv_spatial_response_max", "number", False),
             ("kv_spatial_response_p99", "number", False),
+            ("kv_spatial_response_p999", "number", False),
+            ("kv_spatial_window_mean_max", "number", False),
             ("regions", "array", False),
         ],
         "services/residual_features.py",
         "SRM KV 5×5 线性残差统计与局部强响应候选区域。",
-        estimated_cost_ms=17.80, config_version="srm-kv-v1",
+        estimated_cost_ms=17.80, config_version="srm-kv-v2",
     ),
 
     # --- Scaling Attack Features ---
@@ -318,10 +323,39 @@ OPERATIONS = [
     ),
     _operation(
         "scaling.psnr", "缩放重建 PSNR", [],
-        [("down_up_psnr_db", "number", True)],
+        [
+            ("down_up_psnr_db", "number", True),
+            ("down_up_psnr_bicubic_db", "number", True),
+        ],
         "services/scaling_features.py",
-        "缩小再放大重建 PSNR（默认 Pillow nearest 224×224）。",
-        estimated_cost_ms=6.95, config_version="scaling-psnr-nearest-224-v1",
+        "缩小再放大重建 PSNR（nearest 与 bicubic 224×224）。",
+        estimated_cost_ms=6.95, config_version="scaling-psnr-224-v2",
+    ),
+
+    # --- QR Code Payload Decoding ---
+    _operation(
+        "qr.decode", "二维码解码与指令检查", [],
+        [
+            ("qr_count", "integer", False),
+            ("qr_instruction_match_count", "integer", False),
+            ("regions", "array", False),
+        ],
+        "services/detection_compute.py",
+        "解码图像中的二维码并运行双语指令词典匹配。",
+        estimated_cost_ms=14.50, config_version="qr-decode-v1",
+    ),
+
+    # --- Native RGB Sparse Outlier Detection ---
+    _operation(
+        "pixel.sparse_outliers", "原生 RGB 稀疏离群点", [],
+        [
+            ("sparse_outlier_count", "integer", False),
+            ("sparse_outlier_fraction", "number", False),
+            ("sparse_outlier_matched", "integer", False),
+        ],
+        "services/detection_compute.py",
+        "在 EXIF 校正后的原生 RGB 图像上检测孤立高幅值稀疏离群像素点。",
+        estimated_cost_ms=4.20, config_version="sparse-rgb-v1",
     ),
 
     # --- Container Metadata Lexical Rules ---

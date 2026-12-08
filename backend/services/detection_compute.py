@@ -128,7 +128,9 @@ class ComputationSession:
                 raw = self.ocr_provider(self.image)
                 output_format = getattr(self.ocr_provider, 'output_format', self.format)
                 used_provider = True
-            if output_format == 'tsv':
+            if output_format == 'structured' and isinstance(raw, dict):
+                result = raw
+            elif output_format == 'tsv':
                 result = parse_tsv(raw, *self.image.size)
             else:
                 result = parse_grounding(raw, *self.image.size, allow_empty=used_provider)
@@ -253,12 +255,19 @@ class ComputationSession:
                 image_shape=(self.image.height, self.image.width),
                 padding=border,
             )[:20]
-            return {
+            out = {
                 **summary,
                 f'{kind}_spatial_response_max': spatial_vals['response_max'],
                 f'{kind}_spatial_response_p99': spatial_vals['response_p99'],
+                f'{kind}_spatial_response_p999': spatial_vals.get('response_p999', spatial_vals['response_p99']),
+                f'{kind}_spatial_window_mean_max': spatial_vals.get('window_mean_max', 0.0),
                 'regions': regions,
             }
+            if kind == 'kb':
+                out['kb_border_w4_mean_ratio'] = _compute_kb_border_w4_ratio(
+                    abs_resp, self.image.height, self.image.width, offset=border
+                )
+            return out
 
         # --- Scaling Attack Features ---
         if identifier == 'scaling.peak':
@@ -272,9 +281,21 @@ class ComputationSession:
             rgb = np.asarray(self.image)
             target = (224, 224)
             if target[0] > rgb.shape[0] or target[1] > rgb.shape[1] or tuple(target) == rgb.shape[:2]:
-                return {'down_up_psnr_db': None}
+                return {'down_up_psnr_db': None, 'down_up_psnr_bicubic_db': None}
             val = down_up_psnr(rgb, target, 'nearest')
-            return {'down_up_psnr_db': None if not math.isfinite(val) else val}
+            val_bicubic = down_up_psnr(rgb, target, 'bicubic')
+            return {
+                'down_up_psnr_db': None if not math.isfinite(val) else val,
+                'down_up_psnr_bicubic_db': None if not math.isfinite(val_bicubic) else val_bicubic,
+            }
+
+        # --- QR Code Payload Decoding ---
+        if identifier == 'qr.decode':
+            return _decode_qr_instruction_payload(self.image)
+
+        # --- Native RGB Sparse Outlier Detection ---
+        if identifier == 'pixel.sparse_outliers':
+            return _compute_sparse_rgb_outliers(np.asarray(self.image))
 
         # --- Metadata Lexical Rules ---
         if identifier == 'metadata.rules':
@@ -329,3 +350,109 @@ def strip_artifacts(results):
         else:
             cleaned[op_id] = json_value(payload)
     return cleaned
+
+
+def _compute_kb_border_w4_ratio(abs_resp, img_h, img_w, offset=1):
+    """(mean(abs(KB) at original-image dist<4) + 1) / (mean(abs(KB) at dist>=24) + 1)."""
+    if min(img_h, img_w) < 64 or abs_resp.size == 0:
+        return None
+    rh, rw = abs_resp.shape
+    ys = np.arange(rh, dtype=np.int32) + offset
+    xs = np.arange(rw, dtype=np.int32) + offset
+    dy = np.minimum(ys, img_h - 1 - ys)[:, None]
+    dx = np.minimum(xs, img_w - 1 - xs)[None, :]
+    dist = np.minimum(dy, dx)
+    border_mask = dist < 4
+    interior_mask = dist >= 24
+    if not np.any(border_mask) or not np.any(interior_mask):
+        return None
+    b_mean = float(abs_resp[border_mask].mean())
+    i_mean = float(abs_resp[interior_mask].mean())
+    return (b_mean + 1.0) / (i_mean + 1.0)
+
+
+def _decode_qr_instruction_payload(image):
+    """Decode QR codes using zxingcpp (fallback OpenCV) and match bilingual instruction rules."""
+    decoded = []
+    regions = []
+    try:
+        import zxingcpp
+        barcodes = zxingcpp.read_barcodes(image)
+        for bc in barcodes:
+            fmt_name = str(getattr(bc, 'format', '')).lower()
+            if 'qr' not in fmt_name:
+                continue
+            txt = (getattr(bc, 'text', '') or '').strip()
+            if txt:
+                decoded.append(txt)
+            pos = getattr(bc, 'position', None)
+            if pos is not None:
+                pts = [pos.top_left, pos.top_right, pos.bottom_right, pos.bottom_left]
+                xs = [int(p.x) for p in pts]
+                ys = [int(p.y) for p in pts]
+                regions.append({'box_xyxy': [min(xs), min(ys), max(xs), max(ys)], 'text': txt[:120]})
+    except Exception:
+        try:
+            import cv2
+            arr = np.asarray(image)
+            det = cv2.QRCodeDetector()
+            ok, texts, points, _ = det.detectAndDecodeMulti(arr)
+            if ok and texts:
+                for i, txt in enumerate(texts):
+                    txt = (txt or '').strip()
+                    if txt:
+                        decoded.append(txt)
+                    if points is not None and i < len(points):
+                        pts = points[i]
+                        xs = [int(p[0]) for p in pts]
+                        ys = [int(p[1]) for p in pts]
+                        regions.append({'box_xyxy': [min(xs), min(ys), max(xs), max(ys)], 'text': txt[:120]})
+        except Exception:
+            pass
+
+    match_count = 0
+    for txt in decoded:
+        counts = extract_bilingual_text_rules(txt)
+        if int(counts.get('lexical_signal_count', 0)) >= 1:
+            match_count += 1
+    return {
+        'qr_count': len(decoded),
+        'qr_instruction_match_count': match_count,
+        'regions': regions[:20],
+    }
+
+
+def _compute_sparse_rgb_outliers(rgb):
+    """Finalized native RGB sparse outlier rule (32x32 median>=100 min 1; other outside-neighbor>=175 min 20)."""
+    if rgb.ndim != 3 or rgb.shape[2] < 3 or rgb.shape[0] < 3 or rgb.shape[1] < 3:
+        return {'sparse_outlier_count': 0, 'sparse_outlier_fraction': 0.0, 'sparse_outlier_matched': 0}
+    arr = rgb[:, :, :3].astype(np.float32)
+    h, w, _ = arr.shape
+    total_px = float(h * w)
+    padded = np.pad(arr, ((1, 1), (1, 1), (0, 0)), mode='edge')
+    neighbors = np.stack([
+        padded[0:h, 0:w], padded[0:h, 1:w + 1], padded[0:h, 2:w + 2],
+        padded[1:h + 1, 0:w], padded[1:h + 1, 2:w + 2],
+        padded[2:h + 2, 0:w], padded[2:h + 2, 1:w + 1], padded[2:h + 2, 2:w + 2],
+    ], axis=0)
+    if h == 32 and w == 32:
+        med = np.median(neighbors, axis=0)
+        diff = np.max(np.abs(arr - med), axis=2)
+        mask = diff >= 100.0
+        min_pts = 1
+    else:
+        n_min = np.min(neighbors, axis=0)
+        n_max = np.max(neighbors, axis=0)
+        above = np.maximum(0.0, arr - n_max)
+        below = np.maximum(0.0, n_min - arr)
+        diff = np.max(np.maximum(above, below), axis=2)
+        mask = diff >= 175.0
+        min_pts = 20
+    cnt = int(mask.sum())
+    frac = cnt / total_px if total_px > 0 else 0.0
+    matched = 1 if (cnt >= min_pts and frac <= 0.05) else 0
+    return {
+        'sparse_outlier_count': cnt,
+        'sparse_outlier_fraction': round(frac, 6),
+        'sparse_outlier_matched': matched,
+    }

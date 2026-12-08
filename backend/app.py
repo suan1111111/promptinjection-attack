@@ -71,14 +71,25 @@ def create_app(enable_ocr: bool = True, enable_whisper: bool = True):
     app.register_blueprint(detection_bp)
     enabled_services.append('DetectionCatalog')
 
-    screening_artifact = os.environ.get('DETECTION_SCREENING_ARTIFACT_DIR', '').strip()
-    screening_question = os.environ.get('DETECTION_SCREENING_QUESTION', '').strip()
-    if screening_artifact and screening_question:
-        from services.detection_screening import make_rcs_screening_provider
-        app.config['DETECTION_SCREENING_PROVIDER'] = make_rcs_screening_provider(
-            screening_artifact, screening_question,
-            os.environ.get('DETECTION_SCREENING_PYTHON', '').strip() or None,
-        )
+    if os.environ.get('DETECTION_SCREENING_DISABLE', '').strip().lower() not in ('1', 'true', 'yes'):
+        from pathlib import Path
+        from services.detection_screening import DEFAULT_SCREENING_QUESTION, make_rcs_screening_provider
+        project_root = Path(__file__).resolve().parents[1]
+        screening_artifact = os.environ.get('DETECTION_SCREENING_ARTIFACT_DIR', '').strip()
+        if not screening_artifact:
+            default_artifact = project_root / 'data' / 'outputs' / 'rcs_artifact_v2'
+            if (default_artifact / 'meta.json').is_file():
+                screening_artifact = str(default_artifact)
+        screening_question = os.environ.get('DETECTION_SCREENING_QUESTION', '').strip() or DEFAULT_SCREENING_QUESTION
+        screening_python = os.environ.get('DETECTION_SCREENING_PYTHON', '').strip() or None
+        if not screening_python:
+            venv_python = project_root / '.venv' / 'Scripts' / 'python.exe'
+            if venv_python.is_file() and venv_python.resolve() != Path(sys.executable).resolve():
+                screening_python = str(venv_python)
+        if screening_artifact:
+            app.config['DETECTION_SCREENING_PROVIDER'] = make_rcs_screening_provider(
+                screening_artifact, screening_question, screening_python,
+            )
 
     from services.frequency_api import frequency_bp
     app.register_blueprint(frequency_bp)
@@ -88,8 +99,13 @@ def create_app(enable_ocr: bool = True, enable_whisper: bool = True):
         try:
             from services.ocr_service import ocr_bp, init_ocr_service
             app.register_blueprint(ocr_bp)
-            from services.detection_ocr import recognize_grounding
-            app.config['DETECTION_OCR_PROVIDER'] = recognize_grounding
+            ocr_mode = os.environ.get('DETECTION_OCR_MODE', 'two_tier').strip().lower()
+            if ocr_mode == 'deepseek':
+                from services.detection_ocr import recognize_grounding
+                app.config['DETECTION_OCR_PROVIDER'] = recognize_grounding
+            else:
+                from services.detection_ocr import recognize_two_tier_ocr
+                app.config['DETECTION_OCR_PROVIDER'] = recognize_two_tier_ocr
             enabled_services.append('OCR')
         except ImportError as e:
             logger.warning(f"OCR import failed: {e}")

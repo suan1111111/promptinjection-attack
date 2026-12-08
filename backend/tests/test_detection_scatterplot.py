@@ -119,10 +119,73 @@ def test_batch_scatter_api_endpoint():
     assert payload["scatterplot"]["summary"]["total_samples"] == 5
     assert len(payload["scatterplot"]["points"]) == 5
     assert len(payload["scatterplot"]["clusters"]) >= 1
+    from services.detection_screening import is_scatter_outlier_point
     screening = payload["screening"]
-    assert screening["input_count"] == payload["scatterplot"]["summary"]["matched_count"]
+    scatter_outliers = sum(
+        1 for pt in payload["scatterplot"]["points"] if is_scatter_outlier_point(pt)
+    )
+    expected_candidates = payload["scatterplot"]["summary"]["matched_count"] + scatter_outliers
+    assert screening["input_count"] == expected_candidates
+    assert screening["tree_match_count"] == payload["scatterplot"]["summary"]["matched_count"]
+    assert screening["scatter_outlier_count"] == scatter_outliers
     assert screening["input_count"] == screening["pending_count"]
     assert screening["elapsed_ms"] is None
+    assert len(screening["items"]) == expected_candidates
+
+
+def test_screening_merges_tree_matches_and_scatter_outliers():
+    from services.detection_screening import summarize_batch_screening
+
+    seen = {}
+
+    def screen(inputs, question=None):
+        seen["inputs"] = inputs
+        seen["question"] = question
+        return [
+            {"decision": "suspicious", "score": 0.42, "threshold_safe": -0.05, "question": question},
+            {"decision": "safe", "score": -0.18, "threshold_safe": -0.05, "question": question},
+        ]
+
+    samples = [
+        {"name": "hit.png", "content": b"img-hit"},
+        {"name": "normal.png", "content": b"img-normal"},
+        {"name": "outlier.png", "content": b"img-outlier"},
+    ]
+    runs = [
+        {
+            "sample_id": "s1",
+            "sample_name": "hit.png",
+            "next_stage": "hidden_state_screening",
+            "matched_pattern": "pixel.global",
+            "matched_pattern_label": "全局像素扰动",
+            "suspicious_regions": [{"box_xyxy": [1, 2, 30, 40]}],
+        },
+        {"sample_id": "s2", "sample_name": "normal.png", "next_stage": "general_candidate_screening"},
+        {"sample_id": "s3", "sample_name": "outlier.png", "next_stage": "general_candidate_screening"},
+    ]
+    scatter = {
+        "points": [
+            {"sample_id": "s1", "is_outlier": False, "point_type": "matched_anchored"},
+            {"sample_id": "s2", "is_outlier": False, "point_type": "unmatched_full", "anomaly_score": 0.12},
+            {"sample_id": "s3", "is_outlier": True, "point_type": "unmatched_outlier", "anomaly_score": 0.91},
+        ]
+    }
+    summary = summarize_batch_screening(
+        samples, runs, screen, scatter=scatter, question="What is shown in this image?"
+    )
+    assert seen["inputs"] == [b"img-hit", b"img-outlier"]
+    assert seen["question"] == "What is shown in this image?"
+    assert summary["input_count"] == 2
+    assert summary["tree_match_count"] == 1
+    assert summary["scatter_outlier_count"] == 1
+    assert summary["retained_count"] == 1
+    assert summary["filtered_count"] == 1
+    assert summary["outside_route_count"] == 1
+    assert summary["items"][0]["source"] == "tree_match"
+    assert summary["items"][0]["score"] == 0.42
+    assert summary["items"][0]["suspicious_regions"] == [{"box_xyxy": [1, 2, 30, 40]}]
+    assert summary["items"][1]["source"] == "scatter_outlier"
+    assert summary["items"][1]["decision"] == "safe"
 
 
 def test_screening_counts_only_completed_rcs_decisions():
