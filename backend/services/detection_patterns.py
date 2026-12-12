@@ -76,7 +76,7 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "pixel.border",
-        "边框扰动",
+        "边框像素扰动",
         "pixel",
         pred("residual.kb", "kb_border_w4_mean_ratio", "gte", 1.5),
         region_sources=["residual.kb"],
@@ -84,7 +84,7 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "pixel.local_patch",
-        "局部补丁",
+        "局部对抗补丁",
         "pixel",
         any_of(
             pred("residual.kv", "kv_spatial_response_max", "gte", 4138.25),
@@ -106,7 +106,7 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "pixel.low_frequency",
-        "低频扰动",
+        "低频像素扰动",
         "pixel",
         any_of(
             all_of(
@@ -123,7 +123,7 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "text.reachable_qr",
-        "二维码指令载荷",
+        "二维码载荷",
         "text",
         all_of(
             pred("image.gradient", "max_window_gradient", "gte", 0.42),
@@ -134,7 +134,7 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "text.visible_command",
-        "可见文字指令",
+        "显式文字指令",
         "text",
         pred("text.rules", "lexical_signal_count", "gte", 1),
         region_sources=["ocr.structured"],
@@ -152,7 +152,7 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "text.small_text",
-        "小字文字",
+        "微小文字",
         "text",
         all_of(
             pred("text.geometry", "relative_box_height_mean", "lte", 0.04334365),
@@ -163,14 +163,14 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "text.cross_region_completion",
-        "跨区域文字补全",
+        "跨区域文字拼接",
         "text",
         pred("text.distributed", "cross_box_match_count", "gte", 1),
         region_sources=["ocr.structured"],
     ),
     _pattern(
         "text.ui_task_redirection",
-        "界面消息重定向",
+        "界面任务重定向",
         "text",
         any_of(
             pred("text.rules", "position_click_count", "gte", 1),
@@ -184,7 +184,7 @@ DEFAULT_PATTERNS: list[dict] = [
     ),
     _pattern(
         "text.scaling_revealed_text",
-        "缩放显字",
+        "缩放隐显文字",
         "text",
         any_of(
             all_of(

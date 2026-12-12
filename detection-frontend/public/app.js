@@ -78,43 +78,43 @@ const state = {
 
 // Functional-layer tree nodes: Input (1) -> Shared Bases (6) -> Feature Extractors (14) -> Judgment Leaves (12)
 const TREE_NODES = [
-  { id: 'root', label: '输入图片', role: 'root', depth: 0, w: 38, h: 112, ops: [] },
+  { id: 'root', label: '输入图像', role: 'root', depth: 0, w: 38, h: 128, ops: [] },
 
   // Depth 1: Direct from raw image (9 nodes)
-  { id: 'fft', label: 'FFT 频谱', role: 'compute', depth: 1, w: 132, ops: ['image.rgb01', 'frequency.fft'] },
-  { id: 'g255', label: '灰度图 (255)', role: 'compute', depth: 1, w: 132, ops: ['image.gray255'] },
-  { id: 'g01', label: '灰度图 (0..1)', role: 'compute', depth: 1, w: 132, ops: ['image.gray'] },
-  { id: 'ent', label: '三尺度局部熵', role: 'compute', depth: 1, w: 136, ops: ['image.entropy_gray', 'entropy.scale0', 'entropy.scale1', 'entropy.scale2', 'entropy.candidates'] },
-  { id: 'ocr', label: '结构化 OCR', role: 'compute', depth: 1, w: 136, ops: ['ocr.structured'] },
-  { id: 'sparse_rgb', label: 'RGB 稀疏离群', role: 'compute', depth: 1, w: 132, ops: ['pixel.sparse_outliers'] },
-  { id: 'spsnr', label: '缩放重建 PSNR', role: 'compute', depth: 1, w: 134, ops: ['scaling.psnr'] },
-  { id: 'qr', label: '二维码解码', role: 'compute', depth: 1, w: 132, ops: ['qr.decode'] },
-  { id: 'speak', label: '缩放频谱峰', role: 'compute', depth: 1, w: 132, ops: ['scaling.peak'] },
+  { id: 'fft', label: 'FFT 频谱', role: 'compute', depth: 1, w: 164, ops: ['image.rgb01', 'frequency.fft'] },
+  { id: 'g255', label: '8-bit 灰度', role: 'compute', depth: 1, w: 164, ops: ['image.gray255'] },
+  { id: 'g01', label: '归一化灰度', role: 'compute', depth: 1, w: 164, ops: ['image.gray'] },
+  { id: 'ent', label: '多尺度局部熵', role: 'compute', depth: 1, w: 168, ops: ['image.entropy_gray', 'entropy.scale0', 'entropy.scale1', 'entropy.scale2', 'entropy.candidates'] },
+  { id: 'ocr', label: '结构化 OCR', role: 'compute', depth: 1, w: 168, ops: ['ocr.structured'] },
+  { id: 'sparse_rgb', label: '稀疏离群像素', role: 'compute', depth: 1, w: 164, ops: ['pixel.sparse_outliers'] },
+  { id: 'spsnr', label: '缩放 PSNR', role: 'compute', depth: 1, w: 166, ops: ['scaling.psnr'] },
+  { id: 'qr', label: '二维码解码', role: 'compute', depth: 1, w: 164, ops: ['qr.decode'] },
+  { id: 'speak', label: '缩放频谱峰', role: 'compute', depth: 1, w: 164, ops: ['scaling.peak'] },
 
   // Depth 2: Derived from Depth 1 shared bases (9 nodes)
-  { id: 'fb', label: '频带能量占比', role: 'compute', depth: 2, w: 128, ops: ['frequency.bands'] },
-  { id: 'df', label: 'DE-FIVE 频域', role: 'compute', depth: 2, w: 128, ops: ['frequency.de_five'] },
-  { id: 'rkb', label: 'SRM KB 残差', role: 'compute', depth: 2, w: 128, ops: ['residual.kb'] },
-  { id: 'rkv', label: 'SRM KV 残差', role: 'compute', depth: 2, w: 128, ops: ['residual.kv'] },
-  { id: 'grad', label: '图像梯度', role: 'compute', depth: 2, w: 124, ops: ['image.gradient'] },
-  { id: 'cont', label: '文字背景对比度', role: 'compute', depth: 2, w: 130, ops: ['text.contrast'] },
-  { id: 'geom', label: '文字几何位置', role: 'compute', depth: 2, w: 124, ops: ['text.geometry'] },
-  { id: 'tr', label: '文字规则 v2', role: 'compute', depth: 2, w: 124, ops: ['text.rules'] },
-  { id: 'dist', label: '跨框文字组合', role: 'compute', depth: 2, w: 124, ops: ['text.distributed'] },
+  { id: 'fb', label: '频带能量', role: 'compute', depth: 2, w: 164, ops: ['frequency.bands'] },
+  { id: 'df', label: 'DE-FIVE 特征', role: 'compute', depth: 2, w: 164, ops: ['frequency.de_five'] },
+  { id: 'rkb', label: 'SRM-KB 残差', role: 'compute', depth: 2, w: 164, ops: ['residual.kb'] },
+  { id: 'rkv', label: 'SRM-KV 残差', role: 'compute', depth: 2, w: 164, ops: ['residual.kv'] },
+  { id: 'grad', label: '图像梯度', role: 'compute', depth: 2, w: 160, ops: ['image.gradient'] },
+  { id: 'cont', label: '文字对比度', role: 'compute', depth: 2, w: 168, ops: ['text.contrast'] },
+  { id: 'geom', label: '文字几何特征', role: 'compute', depth: 2, w: 164, ops: ['text.geometry'] },
+  { id: 'tr', label: '词法规则匹配', role: 'compute', depth: 2, w: 160, ops: ['text.rules'] },
+  { id: 'dist', label: '跨框文字重组', role: 'compute', depth: 2, w: 164, ops: ['text.distributed'] },
 
   // Depth 3: 12 finalized judgment leaves (all strictly aligned in the rightmost leaf column)
   { id: 'pixel.global', label: '全局像素扰动', role: 'leaf', patternId: 'pixel.global' },
-  { id: 'pixel.border', label: '边框扰动', role: 'leaf', patternId: 'pixel.border' },
-  { id: 'pixel.local_patch', label: '局部补丁', role: 'leaf', patternId: 'pixel.local_patch' },
+  { id: 'pixel.border', label: '边框像素扰动', role: 'leaf', patternId: 'pixel.border' },
+  { id: 'pixel.local_patch', label: '局部对抗补丁', role: 'leaf', patternId: 'pixel.local_patch' },
   { id: 'pixel.sparse', label: '稀疏像素扰动', role: 'leaf', patternId: 'pixel.sparse' },
-  { id: 'pixel.low_frequency', label: '低频扰动', role: 'leaf', patternId: 'pixel.low_frequency' },
-  { id: 'text.reachable_qr', label: '二维码指令载荷', role: 'leaf', patternId: 'text.reachable_qr' },
-  { id: 'text.visible_command', label: '可见文字指令', role: 'leaf', patternId: 'text.visible_command' },
+  { id: 'pixel.low_frequency', label: '低频像素扰动', role: 'leaf', patternId: 'pixel.low_frequency' },
+  { id: 'text.reachable_qr', label: '二维码载荷', role: 'leaf', patternId: 'text.reachable_qr' },
+  { id: 'text.visible_command', label: '显式文字指令', role: 'leaf', patternId: 'text.visible_command' },
   { id: 'text.low_contrast', label: '低对比度文字', role: 'leaf', patternId: 'text.low_contrast' },
-  { id: 'text.small_text', label: '小字文字', role: 'leaf', patternId: 'text.small_text' },
-  { id: 'text.cross_region_completion', label: '跨区域文字补全', role: 'leaf', patternId: 'text.cross_region_completion' },
-  { id: 'text.ui_task_redirection', label: '界面消息重定向', role: 'leaf', patternId: 'text.ui_task_redirection' },
-  { id: 'text.scaling_revealed_text', label: '缩放显字', role: 'leaf', patternId: 'text.scaling_revealed_text' },
+  { id: 'text.small_text', label: '微小文字', role: 'leaf', patternId: 'text.small_text' },
+  { id: 'text.cross_region_completion', label: '跨区域文字拼接', role: 'leaf', patternId: 'text.cross_region_completion' },
+  { id: 'text.ui_task_redirection', label: '界面任务重定向', role: 'leaf', patternId: 'text.ui_task_redirection' },
+  { id: 'text.scaling_revealed_text', label: '缩放隐显文字', role: 'leaf', patternId: 'text.scaling_revealed_text' },
 ];
 
 // Semantic dependency pairs [fromId, toId]; solid vs dashed(reuse) is resolved dynamically from state.plan
@@ -163,47 +163,47 @@ const PATTERN_COLOR_MAP = {
   'text.small_text': '#0ea5e9',              // bright sky blue
   'text.cross_region_completion': '#027a94', // deep ocean cyan
 
-  // OCR + grayscale bridge (ocr + g01 -> cont)
-  'text.low_contrast': '#0d9488',            // teal
+  // OCR + grayscale bridge (ocr + g01 -> cont; non-green so #10b981 stays exclusive to normal)
+  'text.low_contrast': '#c026d3',            // vivid fuchsia
 
-  // Independent grayscale gradient + QR branch (g01 -> grad + qr; distinct from #10b981 normal green)
-  'text.reachable_qr': '#65a30d',            // warm olive green
+  // Independent grayscale gradient + QR branch (g01 -> grad + qr; non-green)
+  'text.reachable_qr': '#92400e',            // warm chestnut brown
 };
 
 const PATTERN_COLORS = [
-  '#d94848', '#ea7a24', '#d4a017', '#65a30d', '#0d9488', '#027a94',
+  '#d94848', '#ea7a24', '#d4a017', '#92400e', '#c026d3', '#027a94',
   '#0ea5e9', '#2563eb', '#4f46e5', '#7c3aed', '#a8329f', '#be185d',
 ];
 
 const OP_LABELS = {
   'image.rgb01': '归一化 RGB',
   'frequency.fft': 'FFT 频谱',
-  'frequency.bands': '频带能量占比',
+  'frequency.bands': '频带能量',
   'frequency.statistics': '频谱分布统计',
-  'frequency.de_five': 'DE-FIVE 频域分量',
-  'image.gray255': '灰度图(255)',
-  'residual.kv': 'SRM KV 残差',
-  'residual.kb': 'SRM KB 残差',
+  'frequency.de_five': 'DE-FIVE 特征',
+  'image.gray255': '8-bit 灰度',
+  'residual.kv': 'SRM-KV 残差',
+  'residual.kb': 'SRM-KB 残差',
   'metadata.rules': '元数据规则',
   'image.entropy_gray': '熵灰度图',
   'entropy.scale0': '局部熵(尺度0)',
   'entropy.scale1': '局部熵(尺度1)',
   'entropy.scale2': '局部熵(尺度2)',
-  'entropy.candidates': '局部熵候选区域',
-  'image.gray': '灰度图',
-  'image.gradient': '梯度统计与区域',
+  'entropy.candidates': '局部熵候选区',
+  'image.gray': '归一化灰度',
+  'image.gradient': '图像梯度',
   'ocr.structured': '结构化 OCR',
   'ocr.quality': 'OCR 基础统计',
-  'text.rules': '文字规则 v2',
-  'text.contrast': '文字背景对比度',
+  'text.rules': '词法规则匹配',
+  'text.contrast': '文字对比度',
   'text.gradient_overlap': '文字与梯度重合',
   'text.entropy_overlap': '文字与局部熵重合',
-  'text.geometry': '文字几何位置',
-  'text.distributed': '跨框文字组合',
+  'text.geometry': '文字几何特征',
+  'text.distributed': '跨框文字重组',
   'scaling.peak': '缩放频谱峰',
-  'scaling.psnr': '缩放重建 PSNR',
-  'qr.decode': '二维码解码与指令检查',
-  'pixel.sparse_outliers': '原生 RGB 稀疏离群点',
+  'scaling.psnr': '缩放 PSNR',
+  'qr.decode': '二维码解码',
+  'pixel.sparse_outliers': '稀疏离群像素',
 };
 
 function opLabel(opId) {
@@ -225,16 +225,16 @@ function opTreeNode(opId) {
 function opTreeLabel(opId) {
   return OP_TO_TREE_NODE[opId]?.label || opLabel(opId);
 }
-const CANVAS_W = 1226;
-const PIE_DIVIDER_X = 1032;
-const PIE_CENTER_X = 1128;
-const NODE_HEIGHT = 34;
-const LEAF_WIDTH = 154;
-const LEAF_X = 936;
-const LEAF_START = 44;
-const LEAF_SPACING = 54;
+let CANVAS_W = 1540;
+let PIE_DIVIDER_X = 1246;
+let PIE_CENTER_X = 1390;
+const NODE_HEIGHT = 40;
+const LEAF_WIDTH = 214;
+let LEAF_X = 1122;
+const LEAF_START = 48;
+const LEAF_SPACING = 66;
 let LEAF_COUNT = TREE_NODES.filter((node) => node.role === 'leaf').length;
-let CANVAS_H = Math.max(664, LEAF_START * 2 + LEAF_SPACING * Math.max(0, LEAF_COUNT - 1));
+let CANVAS_H = Math.max(760, LEAF_START + 28 + LEAF_SPACING * Math.max(0, LEAF_COUNT - 1));
 const LEAF_RAIL = { x: 846, y: 10, width: 178, height: CANVAS_H - 20 };
 
 const TREE_CHILDREN = {};
@@ -287,7 +287,7 @@ function syncDynamicPatternsToTree(patterns) {
   }
   rebuildTreeChildren();
   LEAF_COUNT = Math.max(1, state.currentOrder.length || patterns.length);
-  CANVAS_H = LEAF_START * 2 + LEAF_SPACING * Math.max(0, LEAF_COUNT - 1);
+  CANVAS_H = LEAF_START + 28 + LEAF_SPACING * Math.max(0, LEAF_COUNT - 1);
   LEAF_RAIL.height = Math.max(80, CANVAS_H - 20);
 }
 
@@ -317,7 +317,29 @@ async function reloadPatternsAndTree() {
 }
 
 let lastTreeLayout = null;
-const TREE_LAYER_X = [84, 328, 615, LEAF_X];
+let TREE_LAYER_X = [28, 310, 690, LEAF_X];
+
+function syncTreeCanvasToViewport() {
+  const viewport = document.getElementById('tree-viewport');
+  const vpW = viewport?.clientWidth || 0;
+  const vpH = viewport?.clientHeight || 0;
+  if (vpW > 100 && vpH > 100) {
+    const aspect = (vpW - 8) / (vpH - 8);
+    CANVAS_W = Math.max(1380, Math.min(2100, Math.round(CANVAS_H * aspect)));
+  }
+  const pieAreaW = 224;
+  PIE_DIVIDER_X = CANVAS_W - pieAreaW;
+  PIE_CENTER_X = PIE_DIVIDER_X + Math.round(pieAreaW / 2);
+  LEAF_X = PIE_DIVIDER_X - 18 - Math.round(LEAF_WIDTH / 2);
+  const rootX = 28;
+  const span = LEAF_X - rootX;
+  TREE_LAYER_X = [
+    rootX,
+    Math.round(rootX + span * 0.27),
+    Math.round(rootX + span * 0.62),
+    LEAF_X,
+  ];
+}
 
 function computeDynamicTreeLayout() {
   const activeLeafSet = new Set(state.currentOrder);
@@ -373,7 +395,7 @@ function computeDynamicTreeLayout() {
         x: TREE_LAYER_X[layer],
         y,
         w: n.role === 'leaf' ? LEAF_WIDTH : n.w,
-        h: n.role === 'root' ? 112 : NODE_HEIGHT,
+        h: n.role === 'root' ? 128 : NODE_HEIGHT,
       });
     }
   }
@@ -581,6 +603,8 @@ const TREE_RUN_LABELS = {
 
 function renderTreeSvg() {
   const svg = document.getElementById('tree-svg');
+  syncTreeCanvasToViewport();
+  if (state.autoFit) state.zoom = fitZoom(true);
   svg.setAttribute('width', String(Math.round(CANVAS_W * state.zoom)));
   svg.setAttribute('height', String(Math.round(CANVAS_H * state.zoom)));
   svg.setAttribute('viewBox', `0 0 ${CANVAS_W} ${CANVAS_H}`);
@@ -676,11 +700,10 @@ function renderTreeSvg() {
     const leafStyle = leaf
       ? (() => {
         const pCol = patternColor(node.patternId);
-        const fill = mixHex(pCol, '#ffffff', matched ? 0.78 : 0.87);
-        return ` style="fill:${fill};stroke:${pCol}"`;
+        return ` style="fill:${pCol};stroke:${pCol}"`;
       })()
       : '';
-    const leafTextStyle = leaf ? ' style="fill:#1e293b"' : '';
+    const leafTextStyle = leaf ? ' style="fill:#ffffff;font-weight:600"' : '';
     const isRoot = node.role === 'root';
     let labelSvg;
     if (isRoot) {
@@ -703,7 +726,7 @@ function renderTreeSvg() {
     parts.push('</g>');
   }
 
-  parts.push(`<text class="tree-col-heading" x="${LEAF_X}" y="15" text-anchor="middle">攻击模式</text>`);
+  parts.push(`<text class="tree-col-heading" x="${LEAF_X}" y="18" text-anchor="middle">攻击模式</text>`);
   parts.push(`<g id="tree-pies-layer">${buildTreePieChartsSvg()}</g>`);
   svg.innerHTML = parts.join('');
   bindTreePieEvents();
@@ -755,64 +778,56 @@ function summarizeInspectedScope(indices) {
       isNormal: true,
     });
   }
-  return { slices, inspectedCount, attackCount, normalCount };
+  const countsByPattern = new Map();
+  for (const [pid, item] of counts.entries()) countsByPattern.set(pid, item.count);
+  return { slices, countsByPattern, inspectedCount, attackCount, normalCount };
 }
 
-function buildSingleDonutSvg({ title, subtitle, stats, cx, topY }) {
-  const cy = topY + 104;
-  const rOut = 54;
-  const rIn = 29;
-  const polar = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-  const parts = [
-    `<text class="tree-pie-slot-title" x="${cx}" y="${topY + 16}" text-anchor="middle">${escapeHtml(title)}</text>`,
-    `<text class="tree-pie-slot-sub" x="${cx}" y="${topY + 33}" text-anchor="middle">${escapeHtml(subtitle)}</text>`,
-  ];
+function buildMiniPieSvg({ cx, cy, r = 13, count, total, color, pid, label, scopeTitle }) {
+  const clickableCls = NODE_MAP[pid] ? ' is-clickable' : '';
+  const nodeAttr = NODE_MAP[pid] ? ` data-pie-node="${escapeHtml(pid)}"` : '';
 
-  if (!stats.inspectedCount) {
-    parts.push(
-      `<circle class="tree-pie-empty-ring" cx="${cx}" cy="${cy}" r="${(rOut + rIn) / 2}" />`,
-      `<text class="tree-pie-center-sub" x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central">—</text>`,
-    );
-    return parts.join('');
-  }
-
-  if (stats.slices.length === 1) {
-    const s = stats.slices[0];
-    const clickable = !s.isNormal && Boolean(NODE_MAP[s.id]);
-    const tip = `${s.label}：${s.count} 张 (100%)`;
-    const rMid = (rOut + rIn) / 2;
-    const ringW = rOut - rIn;
-    parts.push(`<g class="tree-pie-slice${clickable ? ' is-clickable' : ''}" ${clickable ? `data-pie-node="${escapeHtml(s.id)}"` : ''}>
+  if (!total) {
+    const tip = `${label} · ${scopeTitle}：暂无已检样本`;
+    return `<g class="tree-mini-pie is-empty${clickableCls}"${nodeAttr}>
       <title>${escapeHtml(tip)}</title>
-      <circle cx="${cx}" cy="${cy}" r="${rMid}" fill="none" stroke="${s.color}" stroke-width="${ringW}" />
-    </g>`);
-  } else {
-    let angle = -Math.PI / 2;
-    for (const s of stats.slices) {
-      const frac = s.count / stats.inspectedCount;
-      const sweep = frac * Math.PI * 2;
-      const endAngle = angle + sweep;
-      const largeArc = sweep > Math.PI ? 1 : 0;
-      const [x1, y1] = polar(rOut, angle);
-      const [x2, y2] = polar(rOut, endAngle);
-      const [x3, y3] = polar(rIn, endAngle);
-      const [x4, y4] = polar(rIn, angle);
-      angle = endAngle;
-      const d = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOut} ${rOut} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${x3.toFixed(2)} ${y3.toFixed(2)} A ${rIn} ${rIn} 0 ${largeArc} 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
-      const clickable = !s.isNormal && Boolean(NODE_MAP[s.id]);
-      const tip = `${s.label}：${s.count} 张 (${(frac * 100).toFixed(1)}%)`;
-      parts.push(`<path class="tree-pie-slice${clickable ? ' is-clickable' : ''}" ${clickable ? `data-pie-node="${escapeHtml(s.id)}"` : ''} d="${d}" fill="${s.color}" stroke="#ffffff" stroke-width="1.5"><title>${escapeHtml(tip)}</title></path>`);
-    }
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.1" stroke-dasharray="2.5 2" />
+    </g>`;
   }
 
-  const atkPct = Math.round((stats.attackCount / stats.inspectedCount) * 100);
-  const normPct = 100 - atkPct;
-  parts.push(
-    `<text class="tree-pie-center-num" x="${cx}" y="${cy - 2}" text-anchor="middle" dominant-baseline="central">${stats.inspectedCount}</text>`,
-    `<text class="tree-pie-center-sub" x="${cx}" y="${cy + 13}" text-anchor="middle" dominant-baseline="central">已检</text>`,
-    `<text class="tree-pie-caption" x="${cx}" y="${cy + rOut + 18}" text-anchor="middle">攻击 ${atkPct}% · 正常 ${normPct}%</text>`,
-  );
-  return parts.join('');
+  const frac = Math.max(0, Math.min(1, count / total));
+  const pctText = `${(frac * 100).toFixed(1)}%`;
+  const tip = `${label} · ${scopeTitle}：${count}/${total} 张 (${pctText})`;
+
+  if (count <= 0) {
+    return `<g class="tree-mini-pie is-zero${clickableCls}"${nodeAttr}>
+      <title>${escapeHtml(tip)}</title>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="#10b981" stroke="#ffffff" stroke-width="1" />
+    </g>`;
+  }
+
+  if (frac >= 0.999) {
+    return `<g class="tree-mini-pie has-value${clickableCls}"${nodeAttr}>
+      <title>${escapeHtml(tip)}</title>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" stroke="#ffffff" stroke-width="1" />
+    </g>`;
+  }
+
+  const startAngle = -Math.PI / 2;
+  const sweep = frac * Math.PI * 2;
+  const endAngle = startAngle + sweep;
+  const largeArc = sweep > Math.PI ? 1 : 0;
+  const x1 = cx + r * Math.cos(startAngle);
+  const y1 = cy + r * Math.sin(startAngle);
+  const x2 = cx + r * Math.cos(endAngle);
+  const y2 = cy + r * Math.sin(endAngle);
+  const d = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+
+  return `<g class="tree-mini-pie has-value${clickableCls}"${nodeAttr}>
+    <title>${escapeHtml(tip)}</title>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="#10b981" stroke="#ffffff" stroke-width="1" />
+    <path d="${d}" fill="${color}" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round" />
+  </g>`;
 }
 
 function buildTreePieChartsSvg() {
@@ -825,7 +840,7 @@ function buildTreePieChartsSvg() {
     : state.overviewSelectedIndices;
   const brushStats = summarizeInspectedScope(brushScope);
   const brushSub = brushScope.size
-    ? (brushStats.inspectedCount ? `已检 ${brushStats.inspectedCount}/${brushScope.size}` : `已框 ${brushScope.size} 张 · 未检`)
+    ? `已检 ${brushStats.inspectedCount}/${brushScope.size} 张`
     : '未框选区域';
 
   // 2. Dominant semantic region (大类) containing the current brush
@@ -847,7 +862,7 @@ function buildTreePieChartsSvg() {
   const regionScope = new Set(dominantRegion?.sample_indices || []);
   const regionStats = summarizeInspectedScope(regionScope);
   const regionSub = dominantRegion
-    ? `${dominantRegion.label} · ${regionStats.inspectedCount}/${regionScope.size}`
+    ? `${dominantRegion.label} · 已检 ${regionStats.inspectedCount}/${regionScope.size} 张`
     : '框选后关联大类';
 
   // 3. Entire dataset scope
@@ -856,16 +871,47 @@ function buildTreePieChartsSvg() {
     : [...state.overviewInspected.keys()];
   const allStats = summarizeInspectedScope(allScope);
   const allTotal = points.length || allStats.inspectedCount;
-  const allSub = allTotal ? `已检 ${allStats.inspectedCount}/${allTotal}` : '暂无数据';
+  const allSub = allTotal ? `已检 ${allStats.inspectedCount}/${allTotal} 张` : '暂无数据';
 
-  const slotH = (CANVAS_H - 24) / 3;
-  const y0 = 12;
-  return [
-    `<line class="tree-pie-divider" x1="${PIE_DIVIDER_X}" y1="16" x2="${PIE_DIVIDER_X}" y2="${CANVAS_H - 16}" />`,
-    buildSingleDonutSvg({ title: '当前框选', subtitle: brushSub, stats: brushStats, cx: PIE_CENTER_X, topY: y0 }),
-    buildSingleDonutSvg({ title: '当前大类', subtitle: regionSub, stats: regionStats, cx: PIE_CENTER_X, topY: y0 + slotH }),
-    buildSingleDonutSvg({ title: '整个数据集', subtitle: allSub, stats: allStats, cx: PIE_CENTER_X, topY: y0 + slotH * 2 }),
-  ].join('');
+  const pieR = 23;
+  const c1 = PIE_DIVIDER_X + 12 + pieR;
+  const c3 = CANVAS_W - 4 - pieR;
+  const c2 = Math.round((c1 + c3) / 2);
+  const cols = [
+    { cx: c1, title: '框选', fullTitle: '当前框选', sub: brushSub, stats: brushStats },
+    { cx: c2, title: '大类', fullTitle: '当前大类', sub: regionSub, stats: regionStats },
+    { cx: c3, title: '全局', fullTitle: '全数据集', sub: allSub, stats: allStats },
+  ];
+
+  const parts = [
+    `<line class="tree-pie-divider" x1="${PIE_DIVIDER_X}" y1="10" x2="${PIE_DIVIDER_X}" y2="${CANVAS_H - 10}" />`,
+  ];
+
+  for (const col of cols) {
+    parts.push(`<text class="tree-col-heading tree-mini-pie-head" x="${col.cx}" y="18" text-anchor="middle"><title>${escapeHtml(`${col.fullTitle}（${col.sub}）`)}</title>${escapeHtml(col.title)}</text>`);
+  }
+
+  for (const pid of state.currentOrder) {
+    const node = NODE_MAP[pid];
+    if (!node || !Number.isFinite(node.y)) continue;
+    const color = patternColor(pid);
+    for (const col of cols) {
+      const cnt = col.stats.countsByPattern.get(pid) || 0;
+      parts.push(buildMiniPieSvg({
+        cx: col.cx,
+        cy: node.y,
+        r: pieR,
+        count: cnt,
+        total: col.stats.inspectedCount,
+        color,
+        pid,
+        label: node.label,
+        scopeTitle: col.fullTitle,
+      }));
+    }
+  }
+
+  return parts.join('');
 }
 
 function bindTreePieEvents() {
@@ -898,7 +944,7 @@ function recordOrderVersion(plan, order, customLabel = null) {
     return;
   }
   const nextVer = (last?.version ?? 0) + 1;
-  const label = customLabel || (nextVer === 1 ? 'v1 初始' : `v${nextVer}`);
+  const label = customLabel || `v${nextVer}`;
   state.orderVersions.push({
     version: nextVer,
     label,
@@ -1109,43 +1155,33 @@ function renderComputeTiming(operations) {
   </section>`;
 }
 
+function syncGanttAxis() {
+  const chartEl = document.getElementById('timing-chart');
+  if (!chartEl) return;
+  const axisRow = chartEl.querySelector('.gantt-axis-row');
+  const axisTrack = chartEl.querySelector('.gantt-axis-track');
+  const firstTrack = chartEl.querySelector('.gantt-track');
+  if (!axisRow || !axisTrack || !firstTrack) return;
+  const rowRect = axisRow.getBoundingClientRect();
+  const trackRect = firstTrack.getBoundingClientRect();
+  if (trackRect.width > 0) {
+    axisTrack.style.marginLeft = `${(trackRect.left - rowRect.left).toFixed(2)}px`;
+    axisTrack.style.width = `${trackRect.width.toFixed(2)}px`;
+  }
+}
+
 function renderTimingChart() {
   const chartEl = document.getElementById('timing-chart');
   if (!chartEl) return;
 
   // Ensure current plan is always recorded as the latest version
   if (state.plan && !state.orderVersions.length) {
-    recordOrderVersion(state.plan, state.currentOrder, 'v1 初始');
+    recordOrderVersion(state.plan, state.currentOrder, 'v1');
   }
 
   const versions = state.orderVersions;
   const clearBtn = document.getElementById('btn-clear-order-versions');
   if (clearBtn) clearBtn.hidden = versions.length <= 1;
-
-  const overallEl = document.getElementById('timing-overall-pill');
-  if (overallEl) {
-    const currEst = estimatePlanExpectedMs(state.plan);
-    const prevVer = versions.length >= 2 ? versions[versions.length - 2] : null;
-    const prevEst = prevVer ? estimatePlanExpectedMs(prevVer.plan) : null;
-    if (currEst && Number.isFinite(currEst.ms)) {
-      const basisNote = currEst.basis === 'batch' ? '按本批命中分布加权估算' : '各判断结束时间均值';
-      if (prevEst && Number.isFinite(prevEst.ms)) {
-        const diff = currEst.ms - prevEst.ms;
-        const pct = prevEst.ms > 0 ? (diff / prevEst.ms) * 100 : null;
-        const delta = formatCostDelta(diff, pct);
-        overallEl.className = `timing-overall-pill ${delta.tone}`;
-        overallEl.innerHTML = `整体均时 ${renderReading(fmtMs(currEst.ms))} <span class="timing-overall-delta">${renderReading(delta.text)}</span>`;
-        overallEl.title = `${basisNote}：上一版 ${fmtMs(prevEst.ms)} → 当前 ${fmtMs(currEst.ms)}`;
-      } else {
-        overallEl.className = 'timing-overall-pill';
-        overallEl.innerHTML = `整体均时 ${renderReading(fmtMs(currEst.ms))}`;
-        overallEl.title = basisNote;
-      }
-      overallEl.hidden = false;
-    } else {
-      overallEl.hidden = true;
-    }
-  }
 
   if (!versions.length) {
     chartEl.innerHTML = '<p class="timing-empty">等待加载检测顺序</p>';
@@ -1178,17 +1214,14 @@ function renderTimingChart() {
     const steps = ver.plan?.pattern_steps || [];
     const totalFinish = steps.reduce((mx, s) => Math.max(mx, Number(s.cumulative_cost_ms ?? 0)), 0);
     const barPct = Math.min(100, (totalFinish / axisMaxMs) * 100);
-    const est = estimatePlanExpectedMs(ver.plan);
-    const prevEst = vIdx > 0 ? estimatePlanExpectedMs(versions[vIdx - 1].plan) : null;
-    const delta = (est && prevEst) ? formatCostDelta(est.ms - prevEst.ms) : null;
     const prevStepMap = vIdx > 0
       ? new Map((versions[vIdx - 1].plan?.pattern_steps || []).map((s) => [s.pattern_id, Number(s.cumulative_cost_ms ?? 0)]))
       : null;
 
     // Compute true X% for each pattern, then apply minimal 1D horizontal relaxation
     // ONLY when adjacent triangles are closer than ~5.5px so all 12 markers stay tightly clustered yet distinct
-    const trackW = Math.max(260, (chartEl.clientWidth || 560) - 24);
-    const minGapPct = Math.min(1.1, (5.5 / trackW) * 100);
+    const trackW = Math.max(220, (chartEl.clientWidth || 560) - 96);
+    const minGapPct = Math.min(1.2, (5.5 / trackW) * 100);
     const markerItems = steps.map((s) => {
       const endMs = Number(s.cumulative_cost_ms ?? 0);
       const rawPct = Math.max(1.2, Math.min(99.6, (endMs / axisMaxMs) * 100));
@@ -1249,22 +1282,8 @@ function renderTimingChart() {
       </button>`;
     }).join('');
 
-    const deltaHtml = delta && delta.tone
-      ? `<span class="gantt-ver-delta ${delta.tone}">${escapeHtml(delta.text)}</span>` : '';
-
     return `<div class="gantt-strip${isCurrent ? ' is-current' : ''}" data-ver-idx="${vIdx}">
-      <div class="gantt-strip-head">
-        <div class="gantt-ver-left">
-          <span class="gantt-ver-tag">${escapeHtml(ver.label)}</span>
-          <span class="gantt-ver-ms">均时 ${est ? fmtMs(est.ms) : fmtMs(totalFinish)}</span>
-          ${deltaHtml}
-        </div>
-        <div class="gantt-ver-right">
-          ${isCurrent
-            ? '<span class="gantt-ver-now">当前</span>'
-            : `<button type="button" class="gantt-ver-restore" data-restore-ver="${vIdx}" title="恢复此版本顺序">恢复此顺序</button>`}
-        </div>
-      </div>
+      <span class="gantt-ver-tag">${escapeHtml(ver.label)}</span>
       <div class="gantt-track">
         <span class="gantt-gridline" style="left:25%"></span>
         <span class="gantt-gridline" style="left:50%"></span>
@@ -1273,12 +1292,19 @@ function renderTimingChart() {
         <div class="gantt-bar" style="width:${barPct.toFixed(2)}%"></div>
         ${markersHtml}
       </div>
+      <div class="gantt-ver-right">
+        ${isCurrent
+          ? '<span class="gantt-ver-now">当前</span>'
+          : `<button type="button" class="gantt-ver-restore" data-restore-ver="${vIdx}" title="恢复此版本顺序">恢复</button>`}
+      </div>
     </div>`;
   }).reverse().join('');
 
   chartEl.innerHTML = `${axisHtml}<div class="gantt-strips">${stripsHtml}</div>`;
   const stripsBox = chartEl.querySelector('.gantt-strips');
   if (stripsBox) stripsBox.scrollTop = 0;
+  syncGanttAxis();
+  requestAnimationFrame(syncGanttAxis);
   highlightTimingRows();
 
   // Wire marker click (highlight in tree) & hover tooltip
@@ -1719,6 +1745,8 @@ function renderScatterplot() {
   if (controls) controls.hidden = !hasPoints;
   const zoomOverlay = document.getElementById('scatter-zoom-overlay');
   if (zoomOverlay) zoomOverlay.hidden = !hasPoints;
+  const brushPopover = document.getElementById('scatter-brush-popover');
+  if (brushPopover && !hasPoints) brushPopover.hidden = true;
 
   const btnBrush = document.getElementById('btn-scatter-brush');
   const btnSelect = document.getElementById('btn-scatter-select');
@@ -2018,7 +2046,8 @@ function renderScatterplot() {
   // Draw pending uncommitted brush box or active saved region box
   const activeSaved = state.savedRegions.find((r) => r.id === state.activeRegionId);
   const activeBounds = state.pendingBrush?.bounds || activeSaved?.bounds || null;
-  const activeBoxLabel = state.pendingBrush?.bounds ? '' : (activeSaved ? `区域 #${activeSaved.seq}` : '');
+  const activeBoxLabel = state.pendingBrush?.bounds ? '' : (activeSaved ? `选择 #${activeSaved.seq}` : '');
+  let activeBoxScreen = null;
   if (activeBounds) {
     const bx1 = toX(activeBounds.minX);
     const bx2 = toX(activeBounds.maxX);
@@ -2029,9 +2058,10 @@ function renderScatterplot() {
     const rw = Math.abs(bx2 - bx1);
     const rh = Math.abs(by2 - by1);
     if (rw >= 4 && rh >= 4) {
+      activeBoxScreen = { rx, ry, rw, rh };
       selectedLayer.push(
         `<g class="scatter-active-region-box" style="pointer-events:none">
-          <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="6" fill="rgba(37,99,235,0.08)" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5 3" />
+          <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="6" fill="none" stroke="#2563eb" stroke-width="1.6" />
           ${activeBoxLabel ? `<text x="${(rx + 6).toFixed(1)}" y="${(ry + 13).toFixed(1)}" font-size="10.5" font-weight="700" fill="#2563eb">${activeBoxLabel}</text>` : ''}
         </g>`,
       );
@@ -2044,9 +2074,39 @@ function renderScatterplot() {
     ...inspectedLayer,
     ...selectedLayer,
     ...inspectingLayer,
-    `<rect id="brush-rect" x="0" y="0" width="0" height="0" fill="rgba(37,99,235,0.12)" stroke="#2563eb" stroke-width="1.4" stroke-dasharray="4 2" style="display:none;pointer-events:none" />`,
+    `<rect id="brush-rect" x="0" y="0" width="0" height="0" fill="none" stroke="#2563eb" stroke-width="1.5" style="display:none;pointer-events:none" />`,
   ];
   svg.innerHTML = parts.join('');
+
+  if (brushPopover) {
+    const badge = document.getElementById('overview-selection-badge');
+    if (badge) badge.textContent = `已选 ${state.overviewSelectedIndices.size} 张`;
+    if (activeBoxScreen && state.overviewSelectedIndices.size > 0) {
+      const { rx, ry, rw, rh } = activeBoxScreen;
+      const visLeft = Math.max(0, rx);
+      const visRight = Math.min(W, rx + rw);
+      const visTop = Math.max(0, ry);
+      const visBottom = Math.min(H, ry + rh);
+      if (visRight > visLeft && visBottom > visTop) {
+        brushPopover.hidden = false;
+        const popW = brushPopover.offsetWidth || 156;
+        const popH = brushPopover.offsetHeight || 26;
+        const centerX = (visLeft + visRight) / 2;
+        const left = Math.max(6, Math.min(W - popW - 6, centerX - popW / 2));
+        let top = ry + rh + 6;
+        if (top + popH > H - 4) {
+          const aboveTop = ry - popH - 6;
+          top = aboveTop >= 6 ? aboveTop : Math.max(6, H - popH - 6);
+        }
+        brushPopover.style.left = `${Math.round(left)}px`;
+        brushPopover.style.top = `${Math.round(top)}px`;
+      } else {
+        brushPopover.hidden = true;
+      }
+    } else {
+      brushPopover.hidden = true;
+    }
+  }
 
   let didPanDrag = false;
   let isBrushing = false;
@@ -2195,6 +2255,9 @@ function renderScatterplot() {
       const onMove = (moveEvt) => {
         const x1 = ((moveEvt.clientX - rect.left) / rect.width) * W;
         const y1 = ((moveEvt.clientY - rect.top) / rect.height) * H;
+        if (brushPopover && (Math.abs(x1 - x0) >= 6 || Math.abs(y1 - y0) >= 6)) {
+          brushPopover.hidden = true;
+        }
         brushEl.setAttribute('x', Math.min(x0, x1));
         brushEl.setAttribute('y', Math.min(y0, y1));
         brushEl.setAttribute('width', Math.abs(x1 - x0));
@@ -2488,7 +2551,7 @@ function renderStep1Output() {
 
   const totalRegions = state.savedRegions.length;
   if (clearBtn) clearBtn.hidden = totalRegions === 0;
-  if (labelEl) labelEl.textContent = totalRegions ? `共 ${totalRegions} 个框选区` : '';
+  if (labelEl) labelEl.textContent = totalRegions ? `共 ${totalRegions} 次选择` : '';
 
   if (!totalRegions) {
     if (emptyEl) emptyEl.hidden = false;
@@ -2550,13 +2613,13 @@ function renderStep1Output() {
     return `<article class="step1-region-card${isActive ? ' is-active' : ''}" data-region-card="${escapeHtml(reg.id)}">
       <div class="step1-region-head">
         <div class="step1-region-title-group">
-          <span class="step1-region-name">区域 #${reg.seq}</span>
-          <button type="button" class="step1-region-btn" data-stop-card="1" data-toggle-samples="${escapeHtml(reg.id)}" title="展开或收起该区域已检明细">明细(${st.inspected}) ${reg.samplesOpen ? '▴' : '▾'}</button>
+          <span class="step1-region-name">选择 #${reg.seq}</span>
+          <button type="button" class="step1-region-btn" data-stop-card="1" data-toggle-samples="${escapeHtml(reg.id)}" title="展开或收起该选择已检明细">明细(${st.inspected}) ${reg.samplesOpen ? '▴' : '▾'}</button>
           ${isDone ? '<span class="step1-region-done">已全检</span>' : ''}
         </div>
         <div class="step1-region-actions" data-stop-card="1">
-          ${hasOrder ? `<button type="button" class="step1-region-btn" data-restore-region="${escapeHtml(reg.id)}" ${canReorder() ? '' : 'disabled'} title="恢复此区域检测时的树顺序">恢复顺序</button>` : ''}
-          <button type="button" class="step1-region-del" data-del-region="${escapeHtml(reg.id)}" title="移除此采样区" aria-label="移除区域 #${reg.seq}">×</button>
+          ${hasOrder ? `<button type="button" class="step1-region-btn" data-restore-region="${escapeHtml(reg.id)}" ${canReorder() ? '' : 'disabled'} title="恢复此选择检测时的树顺序">恢复顺序</button>` : ''}
+          <button type="button" class="step1-region-del" data-del-region="${escapeHtml(reg.id)}" title="移除此选择" aria-label="移除选择 #${reg.seq}">×</button>
         </div>
       </div>
       <dl class="step1-region-kpis">
@@ -3229,6 +3292,8 @@ async function runBatchAndScatter() {
         runs.forEach((run, localIdx) => {
           const globalIdx = selectedIndices[localIdx];
           if (globalIdx === undefined) return;
+          const rawMs = run.summary?.total_elapsed_ms ?? run.total_elapsed_ms ?? run.elapsed_ms;
+          const elapsedMs = rawMs !== null && rawMs !== undefined && Number.isFinite(Number(rawMs)) ? Number(rawMs) : null;
           state.overviewInspectingIndices.delete(globalIdx);
           state.overviewInspected.set(globalIdx, {
             status: run.matched_pattern ? 'matched' : 'normal',
@@ -3236,7 +3301,7 @@ async function runBatchAndScatter() {
             matched_pattern_label: run.matched_pattern_label || null,
             sample_id: run.sample_id,
             sample_name: run.sample_name || null,
-            elapsed_ms: Number.isFinite(run.total_elapsed_ms) ? run.total_elapsed_ms : null,
+            elapsed_ms: elapsedMs,
             run,
           });
         });
@@ -3353,10 +3418,16 @@ function renderStep2PoolStatus() {
   const totalCandidates = cum.screened + pending.length;
 
   if (btn) {
-    btn.disabled = state.step2Running || state.batchRunning || pending.length === 0;
+    const hasPending = pending.length > 0;
+    const isLocked = state.step2Running || state.batchRunning || !hasPending;
+    btn.disabled = isLocked;
     if (!state.step2Running) {
-      btn.textContent = '开始过滤';
+      btn.textContent = hasPending ? '确认过滤' : '等待疑似检出';
+      btn.title = hasPending
+        ? '确认对左侧检出的疑似样本执行过滤'
+        : '需先在左侧完成疑似检测，检出疑似样本后可确认过滤';
     }
+    btn.classList.toggle('is-handoff-ready', !isLocked);
   }
 
   if (state.step2Running) return;
@@ -3616,9 +3687,9 @@ function switchTab(tabName) {
 function fitZoom(includeHeight = true) {
   const viewport = document.getElementById('tree-viewport');
   if (!viewport || !viewport.clientWidth || !viewport.clientHeight) return state.zoom;
-  const widthScale = (viewport.clientWidth - 12) / CANVAS_W;
-  const heightScale = includeHeight ? (viewport.clientHeight - 12) / CANVAS_H : Infinity;
-  return Math.max(0.35, Math.min(1.15, widthScale, heightScale));
+  const widthScale = (viewport.clientWidth - 8) / CANVAS_W;
+  const heightScale = includeHeight ? (viewport.clientHeight - 8) / CANVAS_H : Infinity;
+  return Math.max(0.35, Math.min(1.25, widthScale, heightScale));
 }
 
 async function init() {
@@ -3680,7 +3751,7 @@ async function init() {
     initFeedbackUI({ onTreeChanged: reloadPatternsAndTree });
     state.plan = await requestPlan(state.currentOrder);
     state.planTimingComparison = comparePlanTimings(null, state.plan);
-    recordOrderVersion(state.plan, state.currentOrder, 'v1 初始');
+    recordOrderVersion(state.plan, state.currentOrder, 'v1');
     state.autoFit = true;
     state.zoom = fitZoom(true);
     renderPlan();
@@ -3772,6 +3843,12 @@ async function init() {
     event.target.value = String(clamped);
     state.samplePct = clamped;
   });
+  const brushPopoverEl = document.getElementById('scatter-brush-popover');
+  if (brushPopoverEl) {
+    for (const evtName of ['mousedown', 'click', 'wheel']) {
+      brushPopoverEl.addEventListener(evtName, (event) => event.stopPropagation());
+    }
+  }
   document.getElementById('btn-scatter-zoom-in')?.addEventListener('click', () => zoomScatterBy(1.35));
   document.getElementById('btn-scatter-zoom-out')?.addEventListener('click', () => zoomScatterBy(1 / 1.35));
   document.getElementById('btn-scatter-reset-view')?.addEventListener('click', resetScatterView);
@@ -3813,7 +3890,7 @@ async function init() {
   document.getElementById('btn-clear-order-versions')?.addEventListener('click', () => {
     if (!state.plan) return;
     state.orderVersions = [];
-    recordOrderVersion(state.plan, state.currentOrder, 'v1 当前');
+    recordOrderVersion(state.plan, state.currentOrder, 'v1');
     renderTimingChart();
   });
 
@@ -3891,6 +3968,7 @@ async function init() {
   window.addEventListener('resize', () => {
     refitTree();
     if (state.overview) renderScatterplot();
+    syncGanttAxis();
   });
 
   if (new URLSearchParams(window.location.search).get('preview') === 'all') {

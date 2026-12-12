@@ -1,5 +1,3 @@
-import { chooseReuseBundles } from './reuse-bundles.js';
-
 const EDGE_CLEARANCE = 4;
 
 const coord = (value) => Math.round(value * 100) / 100;
@@ -75,20 +73,10 @@ export function routeTreeEdges(edges, nodes, layerX, { chains, yOf }) {
       tail = right;
     });
     const portX = to.x - to.w / 2;
-    // Keep the same SVG commands so direct leaf paths can animate into or out of a shared trunk.
-    if (to.role === 'leaf' && !stops.length) prefix += curve(tail, tail);
     const path = prefix + treeEdgeTail(tail, last.x - last.halfWidth, y2, portX);
     return { key, from, to, kind, path, prefix, tail, portX, portY: y2 };
   });
-  const bundles = chooseReuseBundles(paths, layerX.length - 2);
-  return paths.map((route) => {
-    const bundle = bundles.get(route.key);
-    if (!bundle) return route;
-    const { start, fork } = bundle;
-    const { from, portX, portY } = route;
-    const prefix = `M ${coord(from.x + from.w / 2)} ${coord(start.y)} H ${coord(start.x)}` + curve(start, fork);
-    return { ...route, prefix, tail: fork, path: prefix + treeEdgeTail(fork, portX, portY) };
-  });
+  return paths;
 }
 
 export function captureTreeMotion(svg) {

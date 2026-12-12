@@ -489,7 +489,7 @@ button.diff-tag:hover { text-decoration: underline; }
 .tree-node.leaf-moved { opacity: 1; }
 .tree-node.leaf-moved .node-box { fill: #d9f5e7; stroke: #15815e; stroke-width: 3; }
 .leaf-rank { fill: #8c531e; font-size: 11px; font-weight: 700; }
-.leaf-grip { stroke: #996636; stroke-linecap: round; stroke-width: 2.2; pointer-events: none; }
+.leaf-grip { stroke: rgba(255, 255, 255, 0.82); stroke-linecap: round; stroke-width: 2.2; pointer-events: none; }
 
 .leaf-drag-preview {
   position: fixed;
@@ -620,7 +620,7 @@ button.diff-tag:hover { text-decoration: underline; }
 .legend-square { border: 1.5px solid #64748b; border-radius: 2px; }
 .legend-uninspected-dot { background: rgba(100, 116, 139, 0.35); border: 1.2px solid #64748b; border-radius: 50%; }
 .legend-inspecting-dot { background: #38bdf8; border: 1.5px solid #0284c7; border-radius: 50%; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); }
-.legend-selected-dot { background: #3b82f6; border: 1.5px solid #1d4ed8; border-radius: 50%; }
+.legend-selected-dot { background: transparent; border: 2px solid #1d4ed8; border-radius: 50%; }
 .legend-risk-dot { background: #f97316; border: 1.5px solid #dc2626; border-radius: 50%; }
 .legend-normal-dot { background: #10b981; border-radius: 50%; }
 .legend-matched-dot { background: #ea580c; border-radius: 50%; }
@@ -2559,10 +2559,21 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   height: 26px;
   padding: 0 10px;
   font-size: 12px;
-  line-height: 26px;
+  line-height: 24px;
   text-align: center;
   white-space: nowrap;
   flex-shrink: 0;
+  border: 1px solid transparent;
+}
+.btn-compact-run:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+  border-color: #e2e8f0;
+  opacity: 1;
+  cursor: not-allowed;
+}
+.btn-compact-run.is-handoff-ready:not(:disabled) {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
 }
 .s3-image-area {
   flex: 0 0 auto;
@@ -2905,6 +2916,7 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
 }
 .s3-stats-metrics dd#s3-confirmed-count,
 .s3-stats-metrics dd#s3-true-hit-rate { color: #be123c; }
+.s3-stats-metrics dd#s3-fp-count { color: #15803d; }
 .s3-stats-metrics dd#s3-uncertain-count { color: #ca8a04; }
 .s3-type-breakdown {
   display: flex;
@@ -3742,6 +3754,43 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   padding: 0 2px;
   line-height: 1.2;
 }
+.scatter-brush-popover {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #93c5fd;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.14);
+  backdrop-filter: blur(4px);
+  white-space: nowrap;
+}
+.scatter-brush-popover[hidden] {
+  display: none;
+}
+.scatter-brush-popover .scatter-pct-control {
+  gap: 3px;
+  font-size: 11px;
+  color: var(--text);
+}
+.scatter-brush-popover .scatter-pct-control input {
+  width: 38px;
+  padding: 1px 3px;
+  font-size: 11px;
+  border-color: #bfdbfe;
+}
+.scatter-brush-popover .overview-selection-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .scatter-header-row {
   flex-wrap: wrap;
 }
@@ -3802,29 +3851,36 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   font-weight: 600;
   white-space: nowrap;
 }
-.col-left .scatter-tool-actions .scatter-tool-right {
+.col-left .scatter-controls .scatter-tool-right {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
-.col-left .scatter-tool-actions #btn-scatter-clear {
-  font-size: 11.5px;
+.col-left .scatter-controls #btn-scatter-clear {
+  font-size: 11px;
+  white-space: nowrap;
 }
 .col-left .scatter-controls {
-  padding: 5px var(--workbench-inset);
+  padding: 4px var(--workbench-inset);
   border-bottom: 0;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 .scatter-legend-inline {
   margin-top: 0;
-  width: 100%;
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
   justify-content: flex-start;
   flex-wrap: wrap;
+  gap: 3px 7px;
+  font-size: 10.5px;
 }
 .batch-picker-inline {
   display: inline-flex;
@@ -3910,7 +3966,7 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   white-space: nowrap;
 }
 .tree-col-heading {
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   fill: #475569;
   letter-spacing: 0.04em;
@@ -3948,19 +4004,22 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   min-height: 0;
   overflow: hidden;
   width: 100%;
-  padding: 6px var(--workbench-inset) 8px;
-  gap: 6px;
+  padding: 4px var(--workbench-inset) 6px;
+  gap: 3px;
 }
 .gantt-axis-row {
+  position: relative;
   display: block;
   width: 100%;
-  padding: 0 8px 3px;
-  border-bottom: 1.5px solid #cbd5e1;
+  padding: 0;
 }
 .gantt-axis-track {
   position: relative;
-  width: 100%;
-  height: 18px;
+  box-sizing: border-box;
+  margin-left: 43px;
+  width: calc(100% - 94px);
+  height: 17px;
+  border-bottom: 1.5px solid #cbd5e1;
 }
 .gantt-tick {
   position: absolute;
@@ -3970,7 +4029,7 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   flex-direction: column-reverse;
   align-items: center;
   gap: 1px;
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3986,7 +4045,7 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
 .gantt-tick i {
   display: block;
   width: 1px;
-  height: 4px;
+  height: 3px;
   background: #94a3b8;
 }
 .gantt-strips {
@@ -3994,60 +4053,53 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
-  gap: 6px;
+  gap: 3px;
   width: 100%;
   overflow-y: auto;
-  padding: 2px 0;
+  padding: 1px 0;
   scrollbar-width: thin;
 }
 .gantt-strip {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  padding: 5px 8px 6px;
-  border-radius: 7px;
+  padding: 2px 6px;
+  border-radius: 6px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   transition: border-color 0.14s, background 0.14s;
+  flex-shrink: 0;
 }
 .gantt-strip.is-current {
   background: #f0f7ff;
   border-color: #bfdbfe;
 }
-.gantt-strip-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.gantt-ver-left {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
-}
-.gantt-ver-right {
-  display: inline-flex;
-  align-items: center;
-}
 .gantt-ver-tag {
-  font-size: 11.5px;
+  width: 28px;
+  flex-shrink: 0;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.gantt-ver-ms {
-  font-size: 10.5px;
-  color: var(--muted);
+.gantt-ver-right {
+  width: 36px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 .gantt-ver-now {
   font-size: 9.5px;
   font-weight: 600;
-  padding: 0 6px;
+  padding: 0 5px;
   border-radius: 999px;
   background: #dbeafe;
   color: #1d4ed8;
+  white-space: nowrap;
 }
 .gantt-ver-restore {
   border: none;
@@ -4056,33 +4108,31 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   font-size: 10.5px;
   color: #2563eb;
   cursor: pointer;
+  white-space: nowrap;
 }
 .gantt-ver-restore:hover {
   text-decoration: underline;
 }
-.gantt-ver-delta {
-  font-size: 10.5px;
-  font-weight: 600;
-}
 .gantt-track {
   position: relative;
-  width: 100%;
-  height: 22px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 18px;
   display: flex;
   align-items: center;
 }
 .gantt-gridline {
   position: absolute;
-  top: -4px;
-  bottom: -4px;
+  top: -2px;
+  bottom: -2px;
   width: 1px;
   background: rgba(203, 213, 225, 0.55);
   pointer-events: none;
 }
 .gantt-bar {
   position: relative;
-  height: 10px;
-  border-radius: 5px;
+  height: 8px;
+  border-radius: 4px;
   background: linear-gradient(90deg, #dbeafe 0%, #bfdbfe 100%);
   border: 1px solid #93c5fd;
   pointer-events: none;
@@ -4097,7 +4147,7 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   transform: translate(-100%, -50%);
   border: none;
   background: transparent;
-  padding: 2px 0 2px 2px;
+  padding: 1px 0 1px 1px;
   margin: 0;
   cursor: pointer;
   z-index: 2;
@@ -4116,11 +4166,11 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
 }
 .gantt-tri {
   display: block;
-  width: 11px;
-  height: 13px;
+  width: 10px;
+  height: 12px;
   fill: var(--m-color, #2563eb);
   stroke: #ffffff;
-  stroke-width: 1.1;
+  stroke-width: 1;
   stroke-linejoin: round;
 }
 .gantt-tooltip {
@@ -4148,6 +4198,16 @@ button.timing-row:hover, .timing-row.is-linked { background: #eaf2ff; }
   font-size: 10.5px;
   color: #e2e8f0;
   margin-top: 2px;
+}
+.tree-mini-pie.is-clickable {
+  cursor: pointer;
+}
+.tree-mini-pie.is-clickable:hover {
+  filter: brightness(0.92);
+}
+.tree-mini-pie-head {
+  font-size: 15px;
+  letter-spacing: 0.02em;
 }
 .scatter-hex {
   cursor: pointer;

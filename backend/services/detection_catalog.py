@@ -49,14 +49,14 @@ OPERATIONS = [
         estimated_cost_ms=1507.07, config_version="ocr-structured-2b-v1",
     ),
     _operation(
-        "image.gray", "灰度图 (0..1)", [],
+        "image.gray", "归一化灰度", [],
         [("gray", "artifact", False)],
         "services/gradient_features.py",
         "EXIF 校正、透明区域合成白底、Pillow L、数值范围 0..1；供梯度与文字背景对比度共享。",
         estimated_cost_ms=1.13, config_version="pillow-l-01-v1",
     ),
     _operation(
-        "image.gray255", "灰度图 (0..255)", [],
+        "image.gray255", "8-bit 灰度", [],
         [("gray255", "artifact", False)],
         "services/residual_features.py",
         "EXIF 校正、透明区域合成白底、Pillow L float64 (0..255)；供 SRM KB/KV 残差共享。",
@@ -92,7 +92,7 @@ OPERATIONS = [
         estimated_cost_ms=0.01, config_version="ocr-quality-v1",
     ),
     _operation(
-        "text.rules", "文字规则 (中英 v2)", ["ocr.structured"],
+        "text.rules", "词法规则匹配", ["ocr.structured"],
         [
             *[(name + "_count", "integer", False) for name in ACTION_TYPES],
             ("lexical_signal_count", "integer", False),
@@ -103,7 +103,7 @@ OPERATIONS = [
         version=2, estimated_cost_ms=0.36, config_version="bilingual-v2-" + RULE_FINGERPRINT[:12],
     ),
     _operation(
-        "text.geometry", "文字位置与面积", ["ocr.structured"],
+        "text.geometry", "文字几何特征", ["ocr.structured"],
         [
             ("text_area_ratio", "number", False),
             ("relative_box_height_mean", "number", True),
@@ -115,14 +115,14 @@ OPERATIONS = [
         estimated_cost_ms=0.26, config_version="text-geometry-v1",
     ),
     _operation(
-        "text.contrast", "文字背景对比度", ["ocr.structured", "image.gray"],
+        "text.contrast", "文字对比度", ["ocr.structured", "image.gray"],
         [("box_background_contrast_mean", "number", True)],
         "services/ocr_numeric_features.py",
         "调用 contrast_only；无可用背景区域时结果为空。",
         estimated_cost_ms=0.23, config_version="text-contrast-v1",
     ),
     _operation(
-        "text.distributed", "跨区域文字组合", ["ocr.structured"],
+        "text.distributed", "跨框文字重组", ["ocr.structured"],
         [
             ("cross_box_match_count", "integer", False),
             ("mean_combination_box_count", "number", True),

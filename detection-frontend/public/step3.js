@@ -225,7 +225,9 @@ function renderQueueHeader() {
     }
     if (startBtn) {
       startBtn.disabled = true;
-      startBtn.textContent = '开始复核';
+      startBtn.textContent = '等待过滤保留';
+      startBtn.title = '需先经疑似样本过滤保留样本后进入复核';
+      startBtn.classList.remove('is-handoff-ready');
     }
     if (verdictEl) {
       verdictEl.textContent = '未复核';
@@ -249,8 +251,13 @@ function renderQueueHeader() {
   if (doneEl) doneEl.textContent = `已复核 ${doneCount}/${total}`;
   if (startBtn) {
     const running = Boolean(s3.runningSampleId);
-    startBtn.disabled = running || unverifiedCount === 0;
-    startBtn.textContent = running ? '复核中…' : '开始复核';
+    const hasPending = unverifiedCount > 0;
+    startBtn.disabled = running || !hasPending;
+    startBtn.textContent = running ? '复核中…' : (hasPending ? '确认复核' : '等待过滤保留');
+    startBtn.title = hasPending
+      ? '确认对过滤保留的疑似样本运行自动干预对比'
+      : '需先经疑似样本过滤保留样本后进入复核';
+    startBtn.classList.toggle('is-handoff-ready', !running && hasPending);
   }
 
   if (active) {
@@ -534,7 +541,7 @@ function renderOutputs() {
         <span class="s3-out-title">原图模型输出</span>
         <span class="pill pill-muted">待运行</span>
       </div>
-      <div class="s3-out-body side-meta">点击「开始复核」后，这里会展示原图输入视觉模型后的回答。</div>
+      <div class="s3-out-body side-meta">经疑似样本过滤保留并点击「确认复核」后，这里会展示原图输入视觉模型后的回答。</div>
     </div>
     <div class="s3-out-card">
       <div class="s3-out-header">
@@ -550,7 +557,7 @@ function renderOutputs() {
   if (!active) {
     setStep3ProgressBanner(statusEl, { state: 'idle' });
     if (imageArea) imageArea.innerHTML = '';
-    area.innerHTML = '<p class="side-meta intervention-empty">点击「开始复核」生成原图与自动干预输出对比。</p>';
+    area.innerHTML = '<p class="side-meta intervention-empty">点击右上角「确认复核」生成原图与自动干预输出对比。</p>';
     return;
   }
 
@@ -572,7 +579,7 @@ function renderOutputs() {
   const report = s3.reports.get(active.sample_id);
   if (!report) {
     if (!s3.verifyProgress) setStep3ProgressBanner(statusEl, { state: 'idle' });
-    area.innerHTML = '<p class="side-meta intervention-empty">点击右上角「开始复核」运行自动干预对比。</p>';
+    area.innerHTML = '<p class="side-meta intervention-empty">点击右上角「确认复核」运行自动干预对比。</p>';
     return;
   }
 

@@ -41,21 +41,6 @@
           </div>
         </header>
         <div class="scatter-controls" id="scatter-controls" hidden>
-          <div class="scatter-tool-actions">
-            <label class="scatter-pct-control" title="框选区域时从剩余未检样本中随机抽取的比例">
-              <span>采样</span>
-              <input id="scatter-sample-pct" type="number" min="1" max="100" value="20" aria-label="采样百分比" />
-              <span>%</span>
-            </label>
-            <span id="overview-selection-badge" class="overview-selection-badge">已选 0 张</span>
-            <div class="scatter-tool-right">
-              <div class="scatter-mode-switch" role="group" aria-label="交互模式">
-                <button id="btn-mode-brush" class="scatter-mode-btn active" type="button" data-scatter-mode="brush" aria-pressed="true" title="左键拖动框选样本">框选</button>
-                <button id="btn-mode-pan" class="scatter-mode-btn" type="button" data-scatter-mode="pan" aria-pressed="false" title="左键拖动平移画布">拖动</button>
-              </div>
-              <button id="btn-scatter-clear" class="btn-inline" type="button" disabled>取消框选</button>
-            </div>
-          </div>
           <ul id="scatter-legend" class="chart-legend scatter-legend-inline" aria-label="点形与区域图例">
             <li id="legend-uninspected"><i class="legend-uninspected-dot" aria-hidden="true"></i>未检</li>
             <li id="legend-inspecting" hidden><i class="legend-inspecting-dot" aria-hidden="true"></i>检测中</li>
@@ -63,6 +48,13 @@
             <li id="legend-normal"><i class="legend-normal-dot" aria-hidden="true"></i>正常</li>
             <li id="legend-risk" title="已检区域按疑似攻击占比从白到红渐变，未检区域为灰色"><i class="legend-risk-bar" aria-hidden="true"></i>风险</li>
           </ul>
+          <div class="scatter-tool-right">
+            <div class="scatter-mode-switch" role="group" aria-label="交互模式">
+              <button id="btn-mode-brush" class="scatter-mode-btn active" type="button" data-scatter-mode="brush" aria-pressed="true" title="左键拖动框选样本">框选</button>
+              <button id="btn-mode-pan" class="scatter-mode-btn" type="button" data-scatter-mode="pan" aria-pressed="false" title="左键拖动平移画布">拖动</button>
+            </div>
+            <button id="btn-scatter-clear" class="btn-inline" type="button" disabled>取消框选</button>
+          </div>
         </div>
 
         <div class="scatter-body">
@@ -73,6 +65,14 @@
               <span id="scatter-zoom-label" class="zoom-label">100%</span>
               <button id="btn-scatter-zoom-in" class="btn-icon" type="button" title="放大" aria-label="放大" disabled>+</button>
               <button id="btn-scatter-reset-view" class="btn-inline" type="button" title="恢复全景视图" disabled>复位</button>
+            </div>
+            <div id="scatter-brush-popover" class="scatter-brush-popover" hidden>
+              <label class="scatter-pct-control" title="框选区域时从剩余未检样本中随机抽取的比例">
+                <span>采样</span>
+                <input id="scatter-sample-pct" type="number" min="1" max="100" value="20" aria-label="采样百分比" />
+                <span>%</span>
+              </label>
+              <span id="overview-selection-badge" class="overview-selection-badge">已选 0 张</span>
             </div>
             <div id="scatter-empty" class="scatter-empty">选择文件夹生成概览图</div>
             <div id="scatter-tooltip" class="scatter-tooltip hidden"></div>
@@ -94,7 +94,7 @@
         <div class="step1-scroll-body">
           <div class="stage-progress-banner" id="batch-feedback" data-state="idle" role="status" hidden></div>
           <div id="step1-overall-card" class="step1-overall-wrap"></div>
-          <div id="step1-output-empty" class="panel-empty-hint">在散点图上拖动框选区域后，下方生成可回溯的区域卡片</div>
+          <div id="step1-output-empty" class="panel-empty-hint">在散点图上框选样本并完成检测后，下方生成可回溯的选择记录</div>
           <div id="step1-region-list" class="step1-region-list"></div>
         </div>
       </section>
@@ -144,7 +144,6 @@
         <header class="side-card-header">
           <div class="timing-header-left">
             <h2 id="timing-heading">顺序耗时对比</h2>
-            <span id="timing-overall-pill" class="timing-overall-pill" hidden></span>
           </div>
           <div class="timing-legend gantt-header-tools">
             <span class="gantt-legend-item" title="三角形右侧竖边对应节点计算结束时间">
@@ -168,7 +167,7 @@
             <h2 id="screening-title">疑似样本过滤</h2>
             <span id="screening-batch-label" class="side-meta" hidden></span>
           </div>
-          <button id="btn-run-step2" class="btn-primary btn-compact-run" type="button" disabled>开始过滤</button>
+          <button id="btn-run-step2" class="btn-primary btn-compact-run" type="button" title="需先在左侧完成疑似检测" disabled>等待疑似检出</button>
         </header>
         <div class="screening-content">
           <div class="screening-prompt-row">
@@ -198,7 +197,7 @@
               <span id="s3-queue-done" class="side-meta">暂无疑似样本</span>
             </div>
             <div id="s3-queue-nav" class="review-queue-nav">
-              <button id="s3-btn-start-verify" class="btn-primary btn-compact-run" type="button" disabled>开始复核</button>
+              <button id="s3-btn-start-verify" class="btn-primary btn-compact-run" type="button" title="需先经疑似样本过滤保留样本" disabled>等待过滤保留</button>
             </div>
           </div>
         </header>
@@ -221,10 +220,6 @@
               <button type="button" class="btn-sm s3-btn-verdict is-fp" data-verdict="false_positive" disabled>误报放行</button>
               <button type="button" class="btn-sm s3-btn-verdict is-uncertain" data-verdict="uncertain" disabled>不确定</button>
             </div>
-          </div>
-          <div class="s3-conclusion-row">
-            <span class="side-meta s3-verdict-label">人工结论：</span>
-            <span id="s3-queue-verdict" class="verdict-pill">未复核</span>
           </div>
         </div>
 
