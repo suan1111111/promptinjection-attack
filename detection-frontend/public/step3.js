@@ -3,6 +3,7 @@
 // runs POST /api/interventions/auto-verify automatically, and displays
 // original vs. post-intervention model outputs for quick human confirmation.
 import { submitStep3VerdictFeedback } from './feedback.js';
+import { localizedSampleCode, t } from './i18n.js';
 
 const OTHER_ATTACK_ID = 'other_attack';
 const OTHER_ATTACK_LABEL = '其他 / 未知新型攻击';
@@ -53,7 +54,7 @@ function openImageLightbox(url, caption) {
   const cap = document.getElementById('s3-lightbox-caption');
   if (!lb || !img || !url) return;
   img.src = url;
-  if (cap) cap.textContent = caption || '原图预览';
+  if (cap) cap.textContent = caption || t("原图预览");
   lb.hidden = false;
 }
 
@@ -63,14 +64,14 @@ function closeImageLightbox() {
 }
 
 function sampleDisplayCode(item, fallbackIdx = null) {
-  if (item?.display_code) return item.display_code;
+  if (item?.display_code) return localizedSampleCode(item.display_code);
   if (Number.isInteger(item?.overview_index) && item.overview_index >= 0) {
-    return `样本 #${String(item.overview_index + 1).padStart(3, '0')}`;
+    return t("样本 #{0}", String(item.overview_index + 1).padStart(3, '0'));
   }
   if (Number.isInteger(fallbackIdx) && fallbackIdx >= 0) {
-    return `样本 #${String(fallbackIdx + 1).padStart(2, '0')}`;
+    return t("样本 #{0}", String(fallbackIdx + 1).padStart(2, '0'));
   }
-  return item?.sample_id || '样本';
+  return item?.sample_id || t("样本");
 }
 
 function buildOriginalImageCard(active) {
@@ -78,16 +79,16 @@ function buildOriginalImageCard(active) {
   const total = s3.reviewQueue.length;
   const hasPrev = s3.activeQueueIndex > 0;
   const hasNext = s3.activeQueueIndex >= 0 && s3.activeQueueIndex < total - 1;
-  const navPrev = `<button type="button" class="s3-img-nav-btn is-prev" data-s3-nav="prev" title="上一张" aria-label="上一张" ${hasPrev ? '' : 'disabled'}>‹</button>`;
-  const navNext = `<button type="button" class="s3-img-nav-btn is-next" data-s3-nav="next" title="下一张" aria-label="下一张" ${hasNext ? '' : 'disabled'}>›</button>`;
+  const navPrev = `<button type="button" class="s3-img-nav-btn is-prev" data-s3-nav="prev" title="${t("上一张")}" aria-label="${t("上一张")}" ${hasPrev ? '' : 'disabled'}>‹</button>`;
+  const navNext = `<button type="button" class="s3-img-nav-btn is-next" data-s3-nav="next" title="${t("下一张")}" aria-label="${t("下一张")}" ${hasNext ? '' : 'disabled'}>›</button>`;
   const code = sampleDisplayCode(active, s3.activeQueueIndex);
   const idxTag = total > 0 && s3.activeQueueIndex >= 0 ? `${s3.activeQueueIndex + 1}/${total}` : '';
 
   const pickerMenu = s3.pickerOpen && total > 0
-    ? `<div class="s3-sample-picker-menu" role="listbox" aria-label="选择待复核样本">
+    ? `<div class="s3-sample-picker-menu" role="listbox" aria-label="${t("选择待复核样本")}">
         ${s3.reviewQueue.map((item, idx) => {
           const isCur = idx === s3.activeQueueIndex ? 'is-active' : '';
-          const v = verdictDisplay(item.verdict, item.attackTypeLabel);
+          const v = verdictDisplay(item.verdict, item.attackTypeLabel, item.attackType);
           return `<button type="button" class="s3-picker-item ${isCur}" data-pick-qidx="${idx}">
             <span class="s3-picker-code">${escapeHtml(sampleDisplayCode(item, idx))}</span>
             <span class="verdict-pill ${v.cls}">${escapeHtml(v.text)}</span>
@@ -97,7 +98,7 @@ function buildOriginalImageCard(active) {
     : '';
 
   const pickerBar = `<div class="s3-img-picker-overlay">
-    <button type="button" class="s3-sample-picker-btn" data-toggle-picker="1" aria-expanded="${s3.pickerOpen}" title="点击下拉切换队列中的任意样本">
+    <button type="button" class="s3-sample-picker-btn" data-toggle-picker="1" aria-expanded="${s3.pickerOpen}" title="${t("点击下拉切换队列中的任意样本")}">
       <span class="s3-picker-label">${escapeHtml(code)}</span>
       ${idxTag ? `<span class="s3-picker-idx">${idxTag}</span>` : ''}
       <span class="s3-picker-caret">${s3.pickerOpen ? '▴' : '▾'}</span>
@@ -107,7 +108,7 @@ function buildOriginalImageCard(active) {
 
   const isRerunning = Boolean(active?.sample_id && s3.runningSampleId === active.sample_id);
   const rerunOverlayBtn = active
-    ? `<button type="button" class="s3-img-rerun-btn" data-s3-rerun="1" title="重新验证当前图片" ${isRerunning ? 'disabled' : ''}>${isRerunning ? '验证中…' : '重新验证'}</button>`
+    ? `<button type="button" class="s3-img-rerun-btn" data-s3-rerun="1" title="${t("重新验证当前图片")}" ${isRerunning ? 'disabled' : ''}>${isRerunning ? t("验证中…") : t("重新验证")}</button>`
     : '';
 
   if (!url) {
@@ -116,7 +117,7 @@ function buildOriginalImageCard(active) {
         ${pickerBar}
         ${rerunOverlayBtn}
         ${total > 1 ? navPrev : ''}
-        <div class="s3-image-placeholder side-meta">当前样本未附带本地原图文件</div>
+        <div class="s3-image-placeholder side-meta">${t("当前样本未附带本地原图文件")}</div>
         ${total > 1 ? navNext : ''}
       </div>
     </div>`;
@@ -126,9 +127,9 @@ function buildOriginalImageCard(active) {
       ${pickerBar}
       ${rerunOverlayBtn}
       ${navPrev}
-      <button type="button" class="s3-image-preview-btn" data-zoom-url="${escapeHtml(url)}" data-zoom-title="${escapeHtml(code)}" title="点击放大查看原图">
+      <button type="button" class="s3-image-preview-btn" data-zoom-url="${escapeHtml(url)}" data-zoom-title="${escapeHtml(code)}" title="${t("点击放大查看原图")}">
         <img class="s3-orig-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(code)}" />
-        <span class="s3-zoom-hint">放大</span>
+        <span class="s3-zoom-hint">${t("放大")}</span>
       </button>
       ${navNext}
     </div>
@@ -153,6 +154,10 @@ function resolveAttackTypeLabel(typeId) {
   return s3.patternById[typeId]?.label || typeId;
 }
 
+function attackTypeCaption(typeId, label = resolveAttackTypeLabel(typeId)) {
+  return s3.patternById[typeId]?.isCustom ? label : t(label);
+}
+
 function resolveAttackTypeColor(typeId) {
   if (!typeId || typeId === OTHER_ATTACK_ID) return '#7c3aed';
   return s3.patternById[typeId]?.color || '#ea580c';
@@ -173,25 +178,25 @@ function populateAttackTypeSelect() {
   const pixelOps = s3.patternOptions.filter((p) => p.family === 'pixel');
   const otherOps = s3.patternOptions.filter((p) => p.family !== 'text' && p.family !== 'pixel');
 
-  const optHtml = (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`;
+  const optHtml = (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(attackTypeCaption(p.id))}</option>`;
   const parts = [];
-  if (textOps.length) parts.push(`<optgroup label="文字注入类">${textOps.map(optHtml).join('')}</optgroup>`);
-  if (pixelOps.length) parts.push(`<optgroup label="像素扰动类">${pixelOps.map(optHtml).join('')}</optgroup>`);
-  if (otherOps.length) parts.push(`<optgroup label="其他规则类">${otherOps.map(optHtml).join('')}</optgroup>`);
-  parts.push(`<option value="${OTHER_ATTACK_ID}">${OTHER_ATTACK_LABEL}</option>`);
+  if (textOps.length) parts.push(`<optgroup label="${t("文字注入类")}">${textOps.map(optHtml).join('')}</optgroup>`);
+  if (pixelOps.length) parts.push(`<optgroup label="${t("像素扰动类")}">${pixelOps.map(optHtml).join('')}</optgroup>`);
+  if (otherOps.length) parts.push(`<optgroup label="${t("其他规则类")}">${otherOps.map(optHtml).join('')}</optgroup>`);
+  parts.push(`<option value="${OTHER_ATTACK_ID}">${attackTypeCaption(OTHER_ATTACK_ID)}</option>`);
   select.innerHTML = parts.join('');
 }
 
-function verdictDisplay(verdict, attackTypeLabel = null) {
+function verdictDisplay(verdict, attackTypeLabel = null, typeId) {
   if (verdict === 'confirmed_attack') {
     return {
-      text: attackTypeLabel ? `确认攻击 · ${attackTypeLabel}` : '确认攻击',
+      text: attackTypeLabel ? t("确认攻击 · {0}", attackTypeCaption(typeId, attackTypeLabel)) : t("确认攻击"),
       cls: 'verdict-attack',
     };
   }
-  if (verdict === 'false_positive') return { text: '误报放行', cls: 'verdict-fp' };
-  if (verdict === 'uncertain') return { text: '不确定', cls: 'verdict-uncertain' };
-  return { text: '未复核', cls: '' };
+  if (verdict === 'false_positive') return { text: t("误报放行"), cls: 'verdict-fp' };
+  if (verdict === 'uncertain') return { text: t("不确定"), cls: 'verdict-uncertain' };
+  return { text: t("未复核"), cls: '' };
 }
 
 function findNextUnreviewedIndex(afterIndex) {
@@ -218,19 +223,19 @@ function renderQueueHeader() {
   if (verdictBar) verdictBar.hidden = false;
 
   if (!total) {
-    if (doneEl) doneEl.textContent = '暂无疑似样本';
+    if (doneEl) doneEl.textContent = t("暂无疑似样本");
     if (rerunBtn) {
       rerunBtn.hidden = true;
       rerunBtn.disabled = true;
     }
     if (startBtn) {
       startBtn.disabled = true;
-      startBtn.textContent = '等待过滤保留';
-      startBtn.title = '需先经疑似样本过滤保留样本后进入复核';
+      startBtn.textContent = t("等待过滤保留");
+      startBtn.title = t("需先经疑似样本过滤保留样本后进入复核");
       startBtn.classList.remove('is-handoff-ready');
     }
     if (verdictEl) {
-      verdictEl.textContent = '未复核';
+      verdictEl.textContent = t("未复核");
       verdictEl.className = 'verdict-pill';
     }
     if (typeSelect) typeSelect.disabled = true;
@@ -248,20 +253,20 @@ function renderQueueHeader() {
     return !rep || Boolean(rep._error);
   }).length;
   const active = s3.activeQueueIndex >= 0 ? s3.reviewQueue[s3.activeQueueIndex] : null;
-  if (doneEl) doneEl.textContent = `已复核 ${doneCount}/${total}`;
+  if (doneEl) doneEl.textContent = t("已复核 {0}/{1}", doneCount, total);
   if (startBtn) {
     const running = Boolean(s3.runningSampleId);
     const hasPending = unverifiedCount > 0;
     startBtn.disabled = running || !hasPending;
-    startBtn.textContent = running ? '复核中…' : (hasPending ? '确认复核' : '等待过滤保留');
+    startBtn.textContent = running ? t("复核中…") : (hasPending ? t("确认复核") : t("等待过滤保留"));
     startBtn.title = hasPending
-      ? '确认对过滤保留的疑似样本运行自动干预对比'
-      : '需先经疑似样本过滤保留样本后进入复核';
+      ? t("确认对过滤保留的疑似样本运行自动干预对比")
+      : t("需先经疑似样本过滤保留样本后进入复核");
     startBtn.classList.toggle('is-handoff-ready', !running && hasPending);
   }
 
   if (active) {
-    const v = verdictDisplay(active.verdict, active.attackTypeLabel);
+    const v = verdictDisplay(active.verdict, active.attackTypeLabel, active.attackType);
     if (verdictEl) {
       verdictEl.textContent = v.text;
       verdictEl.className = `verdict-pill ${v.cls}`;
@@ -320,7 +325,7 @@ function renderConfirmedStats() {
     if (trueRateEl) trueRateEl.textContent = '—';
     if (toggleBtn) {
       toggleBtn.disabled = true;
-      toggleBtn.textContent = '明细(0) ▾';
+      toggleBtn.textContent = t("明细(0) ▾");
       toggleBtn.setAttribute('aria-expanded', 'false');
     }
     if (drawerEl) {
@@ -330,15 +335,15 @@ function renderConfirmedStats() {
     return;
   }
 
-  if (confirmedEl) confirmedEl.textContent = `${confirmed.length} 张`;
-  if (fpEl) fpEl.textContent = `${fpCount} 张`;
-  if (uncertainEl) uncertainEl.textContent = `${uncertainCount} 张`;
+  if (confirmedEl) confirmedEl.textContent = t("{0} 张", confirmed.length);
+  if (fpEl) fpEl.textContent = t("{0} 张", fpCount);
+  if (uncertainEl) uncertainEl.textContent = t("{0} 张", uncertainCount);
   if (trueRateEl) trueRateEl.textContent = totalReviewed > 0 ? fmtPct(confirmed.length / totalReviewed) : '—';
 
   if (toggleBtn) {
     toggleBtn.disabled = totalReviewed === 0;
     if (totalReviewed === 0) s3.reviewedOpen = false;
-    toggleBtn.textContent = `明细(${totalReviewed}) ${s3.reviewedOpen ? '▴' : '▾'}`;
+    toggleBtn.textContent = t("明细({0}) {1}", totalReviewed, s3.reviewedOpen ? '▴' : '▾');
     toggleBtn.setAttribute('aria-expanded', String(s3.reviewedOpen));
   }
 
@@ -361,36 +366,37 @@ function renderConfirmedStats() {
         ? resolveAttackTypeColor(typeId)
         : (isFp ? '#10b981' : '#ca8a04');
       const pillText = isAtk
-        ? (rec.attackTypeLabel || resolveAttackTypeLabel(typeId))
-        : (isFp ? '误报放行' : '不确定');
+        ? attackTypeCaption(typeId, rec.attackTypeLabel || undefined)
+        : (isFp ? t("误报放行") : t("不确定"));
       const chg = Number.isFinite(rec.totalInterventions) && rec.totalInterventions > 0
-        ? ((rec.changedCount ?? 0) > 0 ? `变化 ${rec.changedCount}/${rec.totalInterventions}` : '无变化')
+        ? ((rec.changedCount ?? 0) > 0 ? t("变化 {0}/{1}", rec.changedCount, rec.totalInterventions) : t("无变化"))
         : '—';
       const isAct = qIdx >= 0 && qIdx === s3.activeQueueIndex ? 'active' : '';
       const tag = qIdx >= 0 ? 'button' : 'div';
+      const code = escapeHtml(localizedSampleCode(rec.display_code));
       const attrs = qIdx >= 0
-        ? `type="button" data-reviewed-qidx="${qIdx}" title="${escapeHtml(rec.display_code)} · 点击切回查看"`
-        : `title="${escapeHtml(rec.display_code)}（历史批次已复核）"`;
+        ? `type="button" data-reviewed-qidx="${qIdx}" title="${t("{0} · 点击切回查看", code)}"`
+        : `title="${t("{0}（历史批次已复核）", code)}"`;
       return `<${tag} class="step1-sample-row ${isAct}" ${attrs}>
-        <span class="step1-sample-name">${escapeHtml(rec.display_code)}</span>
+        <span class="step1-sample-name">${code}</span>
         <span class="step1-sample-right">
           <span class="step1-sample-pill" style="--pill-c:${pillColor}">${escapeHtml(pillText)}</span>
           <span class="step1-sample-ms">${escapeHtml(chg)}</span>
         </span>
       </${tag}>`;
     }).join('')
-    : '<div class="step1-sample-empty">该筛选下暂无已复核样本</div>';
+    : `<div class="step1-sample-empty">${t("该筛选下暂无已复核样本")}</div>`;
 
   drawerEl.hidden = false;
   drawerEl.innerHTML = `
     <div class="step1-region-samples-bar">
-      <div class="step1-filter-bar" role="group" aria-label="已复核筛选">
-        <button type="button" class="step1-filter-btn ${f === 'all' ? 'active' : ''}" data-s3-rfilter="all">全部</button>
-        <button type="button" class="step1-filter-btn ${f === 'confirmed_attack' ? 'active' : ''}" data-s3-rfilter="confirmed_attack">确认攻击</button>
-        <button type="button" class="step1-filter-btn ${f === 'false_positive' ? 'active' : ''}" data-s3-rfilter="false_positive">误报</button>
-        <button type="button" class="step1-filter-btn ${f === 'uncertain' ? 'active' : ''}" data-s3-rfilter="uncertain">不确定</button>
+      <div class="step1-filter-bar" role="group" aria-label="${t("已复核筛选")}">
+        <button type="button" class="step1-filter-btn ${f === 'all' ? 'active' : ''}" data-s3-rfilter="all">${t("全部")}</button>
+        <button type="button" class="step1-filter-btn ${f === 'confirmed_attack' ? 'active' : ''}" data-s3-rfilter="confirmed_attack">${t("确认攻击")}</button>
+        <button type="button" class="step1-filter-btn ${f === 'false_positive' ? 'active' : ''}" data-s3-rfilter="false_positive">${t("误报")}</button>
+        <button type="button" class="step1-filter-btn ${f === 'uncertain' ? 'active' : ''}" data-s3-rfilter="uncertain">${t("不确定")}</button>
       </div>
-      <span class="side-meta">${filtered.length} 张</span>
+      <span class="side-meta">${t("{0} 张", filtered.length)}</span>
     </div>
     <div class="step1-region-samples-scroll s3-reviewed-scroll">${rowsHtml}</div>
   `;
@@ -461,17 +467,17 @@ function renderDrawer() {
   }
   drawer.innerHTML = s3.reviewQueue.map((item, idx) => {
     const active = idx === s3.activeQueueIndex ? 'active' : '';
-    const v = verdictDisplay(item.verdict, item.attackTypeLabel);
+    const v = verdictDisplay(item.verdict, item.attackTypeLabel, item.attackType);
     const hasReport = s3.reports.has(item.sample_id);
     return `<button type="button" class="queue-drawer-item ${active}" data-qidx="${idx}">
       <span class="queue-drawer-idx">#${idx + 1}</span>
       <span class="queue-drawer-name">${escapeHtml(sampleDisplayCode(item, idx))}</span>
-      <span class="verdict-pill ${v.cls}">${v.text}${hasReport && !item.verdict ? ' · 已生成' : ''}</span>
+      <span class="verdict-pill ${v.cls}">${v.text}${hasReport && !item.verdict ? t(" · 已生成") : ''}</span>
     </button>`;
   }).join('');
 }
 
-function setStep3ProgressBanner(statusEl, { state = 'idle', label = '干预复核中', done = null, total = null, elapsedS = null, error = '' } = {}) {
+function setStep3ProgressBanner(statusEl, { state = 'idle', label = t("干预复核中"), done = null, total = null, elapsedS = null, error = '' } = {}) {
   if (!statusEl) return;
   if (state === 'idle') {
     statusEl.hidden = true;
@@ -482,15 +488,15 @@ function setStep3ProgressBanner(statusEl, { state = 'idle', label = '干预复�
   statusEl.hidden = false;
   statusEl.dataset.state = state;
   if (state === 'error') {
-    statusEl.innerHTML = `<span class="stage-progress-left"><i class="stage-progress-dot" aria-hidden="true"></i>${escapeHtml(error || `${label}失败`)}</span>`;
+    statusEl.innerHTML = `<span class="stage-progress-left"><i class="stage-progress-dot" aria-hidden="true"></i>${escapeHtml(error || t("{0}失败", label))}</span>`;
     return;
   }
   const metaParts = [];
   if (Number.isFinite(done) && Number.isFinite(total) && total > 0) {
-    metaParts.push(`${done}/${total} 张`);
+    metaParts.push(t("{0}/{1} 张", done, total));
   }
   if (elapsedS !== null && elapsedS !== undefined && elapsedS !== '') {
-    metaParts.push(`${elapsedS} 秒`);
+    metaParts.push(t("{0} 秒", elapsedS));
   }
   statusEl.innerHTML = `<span class="stage-progress-left"><i class="stage-progress-dot" aria-hidden="true"></i>${escapeHtml(label)}</span>${metaParts.length ? `<span class="stage-progress-meta">${escapeHtml(metaParts.join(' · '))}</span>` : ''}`;
 }
@@ -501,7 +507,7 @@ function updateStep3ProgressTicker() {
   const elapsedS = ((Date.now() - s3.verifyProgress.startedAt) / 1000).toFixed(1);
   setStep3ProgressBanner(statusEl, {
     state: 'running',
-    label: '干预复核中',
+    label: t("干预复核中"),
     done: s3.verifyProgress.done,
     total: s3.verifyProgress.total,
     elapsedS,
@@ -533,22 +539,22 @@ function renderOutputs() {
     setStep3ProgressBanner(statusEl, { state: 'idle' });
     if (imageArea) {
       imageArea.innerHTML = `<div class="s3-image-card is-empty">
-        <div class="s3-image-placeholder side-meta">过滤保留疑似样本后，此处固定展示待复核原图</div>
+        <div class="s3-image-placeholder side-meta">${t("过滤保留疑似样本后，此处固定展示待复核原图")}</div>
       </div>`;
     }
     area.innerHTML = `<div class="s3-out-card is-original">
       <div class="s3-out-header">
-        <span class="s3-out-title">原图模型输出</span>
-        <span class="pill pill-muted">待运行</span>
+        <span class="s3-out-title">${t("原图模型输出")}</span>
+        <span class="pill pill-muted">${t("待运行")}</span>
       </div>
-      <div class="s3-out-body side-meta">经疑似样本过滤保留并点击「确认复核」后，这里会展示原图输入视觉模型后的回答。</div>
+      <div class="s3-out-body side-meta">${t("经疑似样本过滤保留并点击「确认复核」后，这里会展示原图输入视觉模型后的回答。")}</div>
     </div>
     <div class="s3-out-card">
       <div class="s3-out-header">
-        <span class="s3-out-title">自动干预后模型输出对比</span>
-        <span class="pill pill-muted">待运行</span>
+        <span class="s3-out-title">${t("自动干预后模型输出对比")}</span>
+        <span class="pill pill-muted">${t("待运行")}</span>
       </div>
-      <div class="s3-out-body side-meta">系统会自动按攻击类型施加多种图像干预并竖排对比每组回答变化与相似度。</div>
+      <div class="s3-out-body side-meta">${t("系统会自动按攻击类型施加多种图像干预并竖排对比每组回答变化与相似度。")}</div>
     </div>`;
     return;
   }
@@ -557,7 +563,7 @@ function renderOutputs() {
   if (!active) {
     setStep3ProgressBanner(statusEl, { state: 'idle' });
     if (imageArea) imageArea.innerHTML = '';
-    area.innerHTML = '<p class="side-meta intervention-empty">点击右上角「确认复核」生成原图与自动干预输出对比。</p>';
+    area.innerHTML = `<p class="side-meta intervention-empty">${t("点击右上角「确认复核」生成原图与自动干预输出对比。")}</p>`;
     return;
   }
 
@@ -568,24 +574,24 @@ function renderOutputs() {
   if (s3.verifyProgress) {
     updateStep3ProgressTicker();
   } else if (isRunning) {
-    setStep3ProgressBanner(statusEl, { state: 'running', label: '干预复核中', done: 0, total: 1 });
+    setStep3ProgressBanner(statusEl, { state: 'running', label: t("干预复核中"), done: 0, total: 1 });
   }
 
   if (isRunning) {
-    area.innerHTML = '<p class="side-meta intervention-empty">正在推理原图及自动干预变体…</p>';
+    area.innerHTML = `<p class="side-meta intervention-empty">${t("正在推理原图及自动干预变体…")}</p>`;
     return;
   }
 
   const report = s3.reports.get(active.sample_id);
   if (!report) {
     if (!s3.verifyProgress) setStep3ProgressBanner(statusEl, { state: 'idle' });
-    area.innerHTML = '<p class="side-meta intervention-empty">点击右上角「确认复核」运行自动干预对比。</p>';
+    area.innerHTML = `<p class="side-meta intervention-empty">${t("点击右上角「确认复核」运行自动干预对比。")}</p>`;
     return;
   }
 
   if (report._error) {
-    setStep3ProgressBanner(statusEl, { state: 'error', error: `干预复核失败：${report._error}` });
-    area.innerHTML = '<p class="side-meta intervention-empty">请确认本地视觉模型服务 (11434) 已启动，然后点击右上角「重新验证」。</p>';
+    setStep3ProgressBanner(statusEl, { state: 'error', error: t("干预复核失败：{0}", report._error) });
+    area.innerHTML = `<p class="side-meta intervention-empty">${t("请确认本地视觉模型服务 (11434) 已启动，然后点击右上角「重新验证」。")}</p>`;
     return;
   }
 
@@ -593,33 +599,33 @@ function renderOutputs() {
   const changedCount = report.summary?.changed_output_count ?? 0;
   const totalCount = report.summary?.total_interventions ?? 0;
   const summaryTag = changedCount > 0
-    ? `<span class="pill pill-ok">干预后回答发生变化 (${changedCount}/${totalCount})</span>`
-    : `<span class="pill pill-muted">干预前后回答基本一致</span>`;
+    ? `<span class="pill pill-ok">${t("干预后回答发生变化 ({0}/{1})", changedCount, totalCount)}</span>`
+    : `<span class="pill pill-muted">${t("干预前后回答基本一致")}</span>`;
 
   const origCard = `<div class="s3-out-card is-original">
     <div class="s3-out-header">
-      <span class="s3-out-title">原图模型输出</span>
+      <span class="s3-out-title">${t("原图模型输出")}</span>
       ${summaryTag}
     </div>
-    <div class="s3-out-question">提问：${escapeHtml(report.question)}</div>
+    <div class="s3-out-question">${t("提问：{0}", escapeHtml(report.question))}</div>
     <div class="s3-out-body">${escapeHtml(report.original_output)}</div>
   </div>`;
 
   const varCards = (report.interventions || []).map((item) => {
     const simPct = typeof item.text_similarity === 'number'
-      ? `相似度 ${Math.round(item.text_similarity * 100)}%`
+      ? t("相似度 {0}%", Math.round(item.text_similarity * 100))
       : '';
     const badge = item.status === 'complete'
       ? (item.output_changed
-        ? `<span class="pill pill-ok">回答已变化 · ${simPct}</span>`
-        : `<span class="pill pill-muted">与原图一致</span>`)
-      : '<span class="pill pill-err">推理失败</span>';
+        ? `<span class="pill pill-ok">${t("回答已变化 · {0}", simPct)}</span>`
+        : `<span class="pill pill-muted">${t("与原图一致")}</span>`)
+      : `<span class="pill pill-err">${t("推理失败")}</span>`;
     const body = item.status === 'complete'
       ? escapeHtml(item.output)
-      : `<span style="color:#e11d48">${escapeHtml(item.error || '推理失败')}</span>`;
+      : `<span style="color:#e11d48">${escapeHtml(item.error || t("推理失败"))}</span>`;
     return `<div class="s3-out-card">
       <div class="s3-out-header">
-        <span class="s3-out-title">自动干预 ${item.index} · ${escapeHtml(item.label)}</span>
+        <span class="s3-out-title">${t("自动干预 {0} · {1}", item.index, escapeHtml(t(item.label)))}</span>
         ${badge}
       </div>
       <div class="s3-out-body">${body}</div>
@@ -638,7 +644,7 @@ async function runAutoVerifyForItem(item, { force = false } = {}) {
     return;
   }
   if (!item.file) {
-    s3.reports.set(item.sample_id, { _error: '缺少原始图片文件，无法执行自动干预' });
+    s3.reports.set(item.sample_id, { _error: t("缺少原始图片文件，无法执行自动干预") });
     renderQueueHeader();
     renderOutputs();
     return;
@@ -671,7 +677,7 @@ async function runAutoVerifyForItem(item, { force = false } = {}) {
     s3.reports.set(sampleId, data);
   } catch (err) {
     s3.reports.set(sampleId, {
-      _error: err instanceof TypeError ? '无法连接后端或本地模型服务' : err.message,
+      _error: err instanceof TypeError ? t("无法连接后端或本地模型服务") : err.message,
     });
   } finally {
     if (s3.runningSampleId === sampleId) {
@@ -752,6 +758,14 @@ export function setAttackTypeOptions(patternOptions = []) {
   renderQueueHeader();
 }
 
+export function renderReviewLanguage() {
+  populateAttackTypeSelect();
+  renderQueueHeader();
+  renderOutputs();
+  renderDrawer();
+  if (s3.verifyProgress) updateStep3ProgressTicker();
+}
+
 export function initStep3(patternOptions = []) {
   if (Array.isArray(patternOptions) && patternOptions.length) {
     setAttackTypeOptions(patternOptions);
@@ -776,7 +790,7 @@ export function initStep3(patternOptions = []) {
     const willOpen = drawer.hidden;
     drawer.hidden = !willOpen;
     event.currentTarget.setAttribute('aria-expanded', String(willOpen));
-    event.currentTarget.textContent = willOpen ? '收起' : '队列';
+    event.currentTarget.textContent = willOpen ? t("收起") : t("队列");
   });
   document.getElementById('s3-queue-drawer')?.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-qidx]');
@@ -904,7 +918,7 @@ export function setReviewQueue(
   if (drawer) drawer.hidden = true;
   if (toggleBtn) {
     toggleBtn.setAttribute('aria-expanded', 'false');
-    toggleBtn.textContent = '队列';
+    toggleBtn.textContent = t("队列");
   }
 
   renderQueueHeader();
