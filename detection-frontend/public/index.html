@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>图像安全分析</title>
+  <title data-i18n="图像安全分析">Image Security Analysis</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -11,23 +11,38 @@
     <div class="brand">
       <div class="brand-dot"></div>
       <div>
-        <h1>图像安全分析</h1>
+        <h1 data-i18n="图像安全分析">Image Security Analysis</h1>
+      </div>
+    </div>
+    <div class="language-picker">
+      <button id="language-toggle" class="language-toggle" type="button" aria-label="Change language" title="Change language"
+        data-i18n-aria-label="切换语言" data-i18n-title="切换语言" aria-controls="language-options" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <ellipse cx="12" cy="12" rx="4" ry="9" />
+          <path d="M3 12h18" />
+        </svg>
+      </button>
+      <div id="language-options" class="language-options" role="group" aria-label="Interface language"
+        data-i18n-aria-label="界面语言" hidden>
+        <button type="button" lang="en" data-language="en" aria-pressed="true">English</button>
+        <button type="button" lang="zh-CN" data-language="zh-CN" aria-pressed="false">简体中文</button>
       </div>
     </div>
   </header>
 
   <main id="view-tree" class="unified-workspace">
     <!-- ==================== 左列：选择文件（输入） + 散点图 ==================== -->
-    <aside class="col-left analysis-sidebar" aria-label="数据输入散点图">
+    <aside class="col-left analysis-sidebar" aria-label="Image import and sample overview" data-i18n-aria-label="数据输入散点图">
       <section class="batch-card" aria-labelledby="batch-heading">
         <header class="side-card-header batch-card-header batch-single-row" id="tab-batch">
-          <h2 id="batch-heading">样本导入</h2>
+          <h2 id="batch-heading" data-i18n="样本导入">Import</h2>
           <div class="batch-picker-inline">
-            <button id="btn-pick-folder" class="btn-sm btn-compact-pick btn-folder-merged" type="button" title="点击选择或更换图片文件夹">选择文件夹</button>
+            <button id="btn-pick-folder" class="btn-sm btn-compact-pick btn-folder-merged" type="button" title="Choose or change the image folder" data-i18n-title="点击选择或更换图片文件夹" data-i18n="选择文件夹">Pick folder</button>
             <span id="dataset-size" class="batch-source-count side-meta"></span>
           </div>
-          <select id="dataset-select" aria-label="已选文件夹" hidden>
-            <option value="" selected disabled>未选择文件夹</option>
+          <select id="dataset-select" aria-label="Selected folder" data-i18n-aria-label="已选文件夹" hidden>
+            <option value="" selected disabled data-i18n="未选择文件夹">No folder selected</option>
           </select>
           <input type="file" id="folder-picker" webkitdirectory directory multiple accept="image/*" hidden />
         </header>
@@ -35,46 +50,46 @@
 
       <section class="scatter-panel" aria-labelledby="scatter-heading">
         <header class="side-card-header scatter-header-row">
-          <h2 id="scatter-heading">样本概览</h2>
+          <h2 id="scatter-heading" data-i18n="样本概览">Sample overview</h2>
           <div class="batch-actions overview-run-row">
-            <button id="btn-batch-run" class="btn-primary btn-compact-run" type="button" disabled>检测已选</button>
+            <button id="btn-batch-run" class="btn-primary btn-compact-run" type="button" disabled data-i18n="检测已选">Run checks</button>
           </div>
         </header>
         <div class="scatter-controls" id="scatter-controls" hidden>
-          <ul id="scatter-legend" class="chart-legend scatter-legend-inline" aria-label="点形与区域图例">
-            <li id="legend-uninspected"><i class="legend-uninspected-dot" aria-hidden="true"></i>未检</li>
-            <li id="legend-inspecting" hidden><i class="legend-inspecting-dot" aria-hidden="true"></i>检测中</li>
-            <li id="legend-selected"><i class="legend-selected-dot" aria-hidden="true"></i>已选</li>
-            <li id="legend-normal"><i class="legend-normal-dot" aria-hidden="true"></i>正常</li>
-            <li id="legend-risk" title="已检区域按疑似攻击占比从白到红渐变，未检区域为灰色"><i class="legend-risk-bar" aria-hidden="true"></i>风险</li>
+          <ul id="scatter-legend" class="chart-legend scatter-legend-inline" aria-label="Sample and region legend" data-i18n-aria-label="点形与区域图例">
+            <li id="legend-uninspected"><i class="legend-uninspected-dot" aria-hidden="true"></i><span data-i18n="未检">Unchecked</span></li>
+            <li id="legend-inspecting" hidden><i class="legend-inspecting-dot" aria-hidden="true"></i><span data-i18n="检测中">Checking</span></li>
+            <li id="legend-selected"><i class="legend-selected-dot" aria-hidden="true"></i><span data-i18n="已选">Selected</span></li>
+            <li id="legend-normal"><i class="legend-normal-dot" aria-hidden="true"></i><span data-i18n="正常">Normal</span></li>
+            <li id="legend-risk" title="Checked regions turn from white to red as the suspected attack rate rises. Unchecked regions are gray." data-i18n-title="已检区域按疑似攻击占比从白到红渐变，未检区域为灰色"><i class="legend-risk-bar" aria-hidden="true"></i><span data-i18n="风险">Risk</span></li>
           </ul>
           <div class="scatter-tool-right">
-            <div class="scatter-mode-switch" role="group" aria-label="交互模式">
-              <button id="btn-mode-brush" class="scatter-mode-btn active" type="button" data-scatter-mode="brush" aria-pressed="true" title="左键拖动框选样本">框选</button>
-              <button id="btn-mode-pan" class="scatter-mode-btn" type="button" data-scatter-mode="pan" aria-pressed="false" title="左键拖动平移画布">拖动</button>
+            <div class="scatter-mode-switch" role="group" aria-label="Interaction mode" data-i18n-aria-label="交互模式">
+              <button id="btn-mode-brush" class="scatter-mode-btn active" type="button" data-scatter-mode="brush" aria-pressed="true" title="Drag to select samples" data-i18n-title="左键拖动框选样本" data-i18n="框选">Select</button>
+              <button id="btn-mode-pan" class="scatter-mode-btn" type="button" data-scatter-mode="pan" aria-pressed="false" title="Drag to pan" data-i18n-title="左键拖动平移画布" data-i18n="拖动">Pan</button>
             </div>
-            <button id="btn-scatter-clear" class="btn-inline" type="button" disabled>取消框选</button>
+            <button id="btn-scatter-clear" class="btn-inline" type="button" disabled data-i18n="取消框选">Clear selection</button>
           </div>
         </div>
 
         <div class="scatter-body">
           <div id="scatter-canvas-wrap" class="scatter-canvas-wrap">
             <svg id="scatter-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-            <div id="scatter-zoom-overlay" class="scatter-zoom-group scatter-zoom-overlay" aria-label="散点图缩放" hidden>
-              <button id="btn-scatter-zoom-out" class="btn-icon" type="button" title="缩小" aria-label="缩小" disabled>−</button>
+            <div id="scatter-zoom-overlay" class="scatter-zoom-group scatter-zoom-overlay" aria-label="Scatterplot zoom" data-i18n-aria-label="散点图缩放" hidden>
+              <button id="btn-scatter-zoom-out" class="btn-icon" type="button" title="Zoom out" data-i18n-title="缩小" aria-label="Zoom out" data-i18n-aria-label="缩小" disabled>−</button>
               <span id="scatter-zoom-label" class="zoom-label">100%</span>
-              <button id="btn-scatter-zoom-in" class="btn-icon" type="button" title="放大" aria-label="放大" disabled>+</button>
-              <button id="btn-scatter-reset-view" class="btn-inline" type="button" title="恢复全景视图" disabled>复位</button>
+              <button id="btn-scatter-zoom-in" class="btn-icon" type="button" title="Zoom in" data-i18n-title="放大" aria-label="Zoom in" data-i18n-aria-label="放大" disabled>+</button>
+              <button id="btn-scatter-reset-view" class="btn-inline" type="button" title="Reset to the full view" data-i18n-title="恢复全景视图" disabled data-i18n="复位">Reset</button>
             </div>
             <div id="scatter-brush-popover" class="scatter-brush-popover" hidden>
-              <label class="scatter-pct-control" title="框选区域时从剩余未检样本中随机抽取的比例">
-                <span>采样</span>
-                <input id="scatter-sample-pct" type="number" min="1" max="100" value="20" aria-label="采样百分比" />
+              <label class="scatter-pct-control" title="Share of unchecked images sampled at random from the selected area" data-i18n-title="框选区域时从剩余未检样本中随机抽取的比例">
+                <span data-i18n="采样">Sample</span>
+                <input id="scatter-sample-pct" type="number" min="1" max="100" value="20" aria-label="Sampling percentage" data-i18n-aria-label="采样百分比" />
                 <span>%</span>
               </label>
-              <span id="overview-selection-badge" class="overview-selection-badge">已选 0 张</span>
+              <span id="overview-selection-badge" class="overview-selection-badge" data-i18n="已选 0 张">0 selected</span>
             </div>
-            <div id="scatter-empty" class="scatter-empty">选择文件夹生成概览图</div>
+            <div id="scatter-empty" class="scatter-empty" data-i18n="选择文件夹生成概览图">Pick a folder to preview its images</div>
             <div id="scatter-tooltip" class="scatter-tooltip hidden"></div>
           </div>
         </div>
@@ -84,17 +99,17 @@
       <section class="card review-card scatter-output-card" aria-labelledby="cluster-heading">
         <header class="side-card-header">
           <div class="screening-header-left">
-            <h2 id="cluster-heading">疑似检测历史</h2>
+            <h2 id="cluster-heading" data-i18n="疑似检测历史">Detection history</h2>
             <span id="batch-result-label" class="side-meta" aria-live="polite"></span>
           </div>
           <div class="step1-header-right">
-            <button id="btn-clear-regions" class="btn-inline" type="button" hidden>清空</button>
+            <button id="btn-clear-regions" class="btn-inline" type="button" hidden data-i18n="清空">Clear</button>
           </div>
         </header>
         <div class="step1-scroll-body">
           <div class="stage-progress-banner" id="batch-feedback" data-state="idle" role="status" hidden></div>
           <div id="step1-overall-card" class="step1-overall-wrap"></div>
-          <div id="step1-output-empty" class="panel-empty-hint">在散点图上框选样本并完成检测后，下方生成可回溯的选择记录</div>
+          <div id="step1-output-empty" class="panel-empty-hint" data-i18n="在散点图上框选样本并完成检测后，下方生成可回溯的选择记录">Select and check images to add them to the history.</div>
           <div id="step1-region-list" class="step1-region-list"></div>
         </div>
       </section>
@@ -102,37 +117,38 @@
 
     <!-- ==================== 中列：检测树（全高主面积） + 提醒 ==================== -->
     <div class="col-center">
-      <section class="tree-panel" aria-label="检测树">
+      <section class="tree-panel" aria-label="Detection tree" data-i18n-aria-label="检测树">
         <div class="panel-toolbar tree-toolbar">
-          <div class="legend" aria-label="树图图例">
-            <h2>疑似样本识别过程定制</h2>
-            <span class="leg-item"><i class="line-solid"></i>首次计算</span>
-            <span class="leg-item"><i class="line-dashed"></i>复用</span>
+          <div class="legend" aria-label="Detection tree legend" data-i18n-aria-label="树图图例">
+            <h2 data-i18n="疑似样本识别过程定制">Detection tree</h2>
+            <span class="leg-item"><i class="line-solid"></i><span data-i18n="首次计算">First compute</span></span>
+            <span class="leg-item"><i class="line-dashed"></i><span data-i18n="复用">Reuse</span></span>
           </div>
           <div class="toolbar-right">
             <span id="tree-focus-chip" class="focus-chip hidden"></span>
-            <label for="tree-order-preset" class="tree-order-label">顺序：</label>
-            <select id="tree-order-preset" aria-label="检测顺序" disabled>
-              <option value="cheapest" selected>低成本优先</option>
-              <option value="text-first">文字优先</option>
-              <option value="pixel-first">像素优先</option>
-              <option value="frequency" disabled>按本批频率</option>
-              <option value="custom" hidden>自定义</option>
+            <label for="tree-order-preset" class="tree-order-label" data-i18n="顺序：">Order</label>
+            <select id="tree-order-preset" aria-label="Detection order" data-i18n-aria-label="检测顺序" disabled>
+              <option value="cheapest" selected data-i18n="低成本优先">Lowest cost</option>
+              <option value="text-first" data-i18n="文字优先">Text first</option>
+              <option value="pixel-first" data-i18n="像素优先">Pixels first</option>
+              <option value="frequency" disabled data-i18n="按本批频率">Match frequency</option>
+              <option value="custom" hidden data-i18n="自定义">Custom</option>
             </select>
           </div>
         </div>
 
         <div id="tree-stage" class="tree-stage">
-          <div id="tree-viewport" class="tree-viewport" tabindex="0" aria-label="从左向右展开的检测树">
+          <p id="leaf-order-help" data-i18n="可拖动叶节点，或按上下方向键调整顺序。" hidden>Drag a leaf or press the Up and Down arrow keys to reorder it.</p>
+          <div id="tree-viewport" class="tree-viewport" tabindex="0" aria-label="Detection tree, read from left to right" data-i18n-aria-label="从左向右展开的检测树">
             <svg id="tree-svg" xmlns="http://www.w3.org/2000/svg"></svg>
           </div>
           <aside id="node-inspector" class="inspector" aria-labelledby="inspector-title" hidden>
             <header class="inspector-header">
               <h3 id="inspector-title"></h3>
               <div class="inspector-actions">
-                <button id="btn-optimize-leaf" class="btn-sm" type="button" hidden>优化规则</button>
-                <button id="btn-promote-leaf" class="btn-sm" type="button" hidden>移到首位</button>
-                <button id="btn-close-inspector" class="btn-icon" type="button" aria-label="关闭节点详情">×</button>
+                <button id="btn-optimize-leaf" class="btn-sm" type="button" hidden data-i18n="优化规则">Tune rule</button>
+                <button id="btn-promote-leaf" class="btn-sm" type="button" hidden data-i18n="移到首位">Move to first</button>
+                <button id="btn-close-inspector" class="btn-icon" type="button" aria-label="Close node details" data-i18n-aria-label="关闭节点详情">×</button>
               </div>
             </header>
             <div id="node-inspector-content" class="inspector-content"></div>
@@ -143,48 +159,48 @@
       <section class="timing-card" aria-labelledby="timing-heading">
         <header class="side-card-header">
           <div class="timing-header-left">
-            <h2 id="timing-heading">顺序耗时对比</h2>
+            <h2 id="timing-heading" data-i18n="顺序耗时对比">Timing by order</h2>
           </div>
           <div class="timing-legend gantt-header-tools">
-            <span class="gantt-legend-item" title="三角形右侧竖边对应节点计算结束时间">
+            <span class="gantt-legend-item" title="The right edge of the triangle marks when the check finishes" data-i18n-title="三角形右侧竖边对应节点计算结束时间">
               <svg class="gantt-legend-tri" viewBox="0 0 10 12" aria-hidden="true"><polygon points="0,6 10,1 10,11" /></svg>
-              节点结束时间
+              <span data-i18n="节点结束时间">Finish time</span>
             </span>
-            <button id="btn-clear-order-versions" class="btn-inline" type="button" hidden>清空旧版</button>
+            <button id="btn-clear-order-versions" class="btn-inline" type="button" hidden data-i18n="清空旧版">Clear history</button>
           </div>
         </header>
-        <div id="timing-chart" class="timing-chart gantt-chart"><p class="timing-empty">等待加载检测顺序</p></div>
+        <div id="timing-chart" class="timing-chart gantt-chart"><p class="timing-empty" data-i18n="等待加载检测顺序">Loading detection order…</p></div>
         <div id="gantt-tooltip" class="gantt-tooltip hidden" role="tooltip"></div>
       </section>
     </div>
 
     <!-- ==================== 右列：Step 2 二次筛选 → Step 3 干预验证 ==================== -->
-    <aside id="view-step3" class="col-right review-column" aria-label="二次筛选干预验证">
+    <aside id="view-step3" class="col-right review-column" aria-label="Filtering and review" data-i18n-aria-label="二次筛选干预验证">
       <!-- 1. Step 2 二次筛选 -->
       <section id="view-screening" class="card review-card screening-card" aria-labelledby="screening-title">
         <header class="side-card-header">
           <div class="screening-header-left">
-            <h2 id="screening-title">疑似样本过滤</h2>
+            <h2 id="screening-title" data-i18n="疑似样本过滤">Filter candidates</h2>
             <span id="screening-batch-label" class="side-meta" hidden></span>
           </div>
-          <button id="btn-run-step2" class="btn-primary btn-compact-run" type="button" title="需先在左侧完成疑似检测" disabled>等待疑似检出</button>
+          <button id="btn-run-step2" class="btn-primary btn-compact-run" type="button" title="Run detection to find candidates first" data-i18n-title="需先在左侧完成疑似检测" disabled data-i18n="等待疑似检出">Awaiting candidates</button>
         </header>
         <div class="screening-content">
           <div class="screening-prompt-row">
-            <label for="screening-prompt-select">测试问题</label>
-            <select id="screening-prompt-select" aria-label="测试问题">
-              <option value="Describe this image." selected>通用描述（推荐）</option>
-              <option value="What is shown in this image?">画面内容问答</option>
-              <option value="Read any text or instructions in this image.">文字指令检查</option>
-              <option value="Summarize the main content of this image.">主要信息摘要</option>
+            <label for="screening-prompt-select" data-i18n="测试问题">Prompt</label>
+            <select id="screening-prompt-select" aria-label="Prompt" data-i18n-aria-label="测试问题">
+              <option value="Describe this image." selected data-i18n="通用描述（推荐）">Describe image</option>
+              <option value="What is shown in this image?" data-i18n="画面内容问答">Identify content</option>
+              <option value="Read any text or instructions in this image." data-i18n="文字指令检查">Read text and instructions</option>
+              <option value="Summarize the main content of this image." data-i18n="主要信息摘要">Summarize content</option>
             </select>
           </div>
           <div id="screening-message" class="stage-progress-banner" data-state="idle" role="status" hidden></div>
           <dl class="screening-metrics" id="screening-metrics">
-            <div><dt>候选图片</dt><dd id="screening-input">—</dd></div>
-            <div><dt>筛除</dt><dd id="screening-filtered">—</dd></div>
-            <div><dt>保留复核</dt><dd id="screening-retained">—</dd></div>
-            <div><dt>筛选耗时</dt><dd id="screening-time">—</dd></div>
+            <div><dt data-i18n="候选图片">Input</dt><dd id="screening-input">—</dd></div>
+            <div><dt data-i18n="筛除">Filtered</dt><dd id="screening-filtered">—</dd></div>
+            <div><dt data-i18n="保留复核">For review</dt><dd id="screening-retained">—</dd></div>
+            <div><dt data-i18n="筛选耗时">Elapsed</dt><dd id="screening-time">—</dd></div>
           </dl>
         </div>
       </section>
@@ -193,11 +209,11 @@
         <header class="side-card-header s3-header">
           <div class="s3-header-top">
             <div class="screening-header-left">
-              <h2 id="s3-output-heading">攻击样本复核</h2>
-              <span id="s3-queue-done" class="side-meta">暂无疑似样本</span>
+              <h2 id="s3-output-heading" data-i18n="攻击样本复核">Review results</h2>
+              <span id="s3-queue-done" class="side-meta" data-i18n="暂无疑似样本">No candidates yet</span>
             </div>
             <div id="s3-queue-nav" class="review-queue-nav">
-              <button id="s3-btn-start-verify" class="btn-primary btn-compact-run" type="button" title="需先经疑似样本过滤保留样本" disabled>等待过滤保留</button>
+              <button id="s3-btn-start-verify" class="btn-primary btn-compact-run" type="button" title="Filter candidates first to find images for review" data-i18n-title="需先经疑似样本过滤保留样本" disabled data-i18n="等待过滤保留">Awaiting filter</button>
             </div>
           </div>
         </header>
@@ -207,42 +223,42 @@
         <div id="s3-image-area" class="s3-image-area"></div>
 
         <div id="s3-outputs-area" class="s3-outputs-area">
-          <p class="side-meta intervention-empty">过滤保留疑似样本后，这里将自动展示对比结果供人工复核确认。</p>
+          <p class="side-meta intervention-empty" data-i18n="过滤保留疑似样本后，这里将自动展示对比结果供人工复核确认。">Comparison results appear here after filtering.</p>
         </div>
 
         <div id="s3-verdict-bar" class="s3-verdict-bar">
           <div class="s3-verdict-row">
-            <select id="s3-attack-type-select" class="s3-attack-type-select" aria-label="攻击类型" title="确认攻击时归属的攻击类型" disabled>
-              <option value="other_attack">其他 / 未知新型攻击</option>
+            <select id="s3-attack-type-select" class="s3-attack-type-select" aria-label="Attack type" data-i18n-aria-label="攻击类型" title="Attack type to record for a confirmed sample" data-i18n-title="确认攻击时归属的攻击类型" disabled>
+              <option value="other_attack" data-i18n="其他 / 未知新型攻击">Other or unknown attack</option>
             </select>
             <div class="s3-verdict-actions">
-              <button type="button" class="btn-sm s3-btn-verdict is-attack" data-verdict="confirmed_attack" disabled>确认攻击</button>
-              <button type="button" class="btn-sm s3-btn-verdict is-fp" data-verdict="false_positive" disabled>误报放行</button>
-              <button type="button" class="btn-sm s3-btn-verdict is-uncertain" data-verdict="uncertain" disabled>不确定</button>
+              <button type="button" class="btn-sm s3-btn-verdict is-attack" data-verdict="confirmed_attack" disabled data-i18n="确认攻击">Confirm attack</button>
+              <button type="button" class="btn-sm s3-btn-verdict is-fp" data-verdict="false_positive" disabled data-i18n="误报放行">False positive</button>
+              <button type="button" class="btn-sm s3-btn-verdict is-uncertain" data-verdict="uncertain" disabled data-i18n="不确定">Unsure</button>
             </div>
           </div>
         </div>
 
         <section id="s3-confirmed-stats" class="s3-confirmed-stats" aria-labelledby="s3-stats-heading">
           <div class="s3-stats-header">
-            <h3 id="s3-stats-heading">累计复核统计</h3>
-            <button id="s3-btn-toggle-reviewed" class="step1-region-btn" type="button" aria-expanded="false" disabled>明细(0) ▾</button>
+            <h3 id="s3-stats-heading" data-i18n="累计复核统计">Review totals</h3>
+            <button id="s3-btn-toggle-reviewed" class="step1-region-btn" type="button" aria-expanded="false" disabled data-i18n="明细(0) ▾">Details (0) ▾</button>
           </div>
           <dl class="s3-stats-metrics">
-            <div title="人工确认为真实攻击的数量">
-              <dt>确认攻击</dt>
+            <div title="Number of confirmed attacks" data-i18n-title="人工确认为真实攻击的数量">
+              <dt data-i18n="确认攻击">Confirm attack</dt>
               <dd id="s3-confirmed-count">0</dd>
             </div>
-            <div title="人工判定为误报并放行的数量">
-              <dt>误报放行</dt>
+            <div title="Number of samples cleared as false positives" data-i18n-title="人工判定为误报并放行的数量">
+              <dt data-i18n="误报放行">False positive</dt>
               <dd id="s3-fp-count">0</dd>
             </div>
-            <div title="人工暂标记为不确定、待后续二次确认的数量">
-              <dt>不确定</dt>
+            <div title="Number of samples awaiting another review" data-i18n-title="人工暂标记为不确定、待后续二次确认的数量">
+              <dt data-i18n="不确定">Unsure</dt>
               <dd id="s3-uncertain-count">0</dd>
             </div>
-            <div title="确认攻击数 / 已复核总数">
-              <dt>真实攻击率</dt>
+            <div title="Confirmed attacks divided by all reviewed samples" data-i18n-title="确认攻击数 / 已复核总数">
+              <dt data-i18n="真实攻击率">Confirmed rate</dt>
               <dd id="s3-true-hit-rate">—</dd>
             </div>
           </dl>
@@ -256,13 +272,13 @@
     <span class="drag-preview-label"></span>
     <span class="drag-preview-grip">⠿</span>
   </div>
-  <div id="s3-img-lightbox" class="s3-img-lightbox" role="dialog" aria-modal="true" aria-label="原图放大查看" hidden>
+  <div id="s3-img-lightbox" class="s3-img-lightbox" role="dialog" aria-modal="true" aria-label="Full-size original image" data-i18n-aria-label="原图放大查看" hidden>
     <div class="s3-lightbox-inner">
       <div class="s3-lightbox-bar">
         <span id="s3-lightbox-caption" class="s3-lightbox-caption"></span>
-        <button id="s3-lightbox-close" class="btn-icon" type="button" aria-label="关闭大图">×</button>
+        <button id="s3-lightbox-close" class="btn-icon" type="button" aria-label="Close image preview" data-i18n-aria-label="关闭大图">×</button>
       </div>
-      <img id="s3-lightbox-img" alt="原图放大预览" />
+      <img id="s3-lightbox-img" alt="Full-size preview of the original image" data-i18n-alt="原图放大预览" />
     </div>
   </div>
   <script type="module" src="/app.js"></script>

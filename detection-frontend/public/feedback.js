@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Minimalist Step 3 -> Detection Tree Feedback Loop UI
 // Handles automatic novel-attack grouping modal and one-click false-positive rule optimization.
 
@@ -23,7 +24,7 @@ function ensureModalRoot() {
   overlay.innerHTML = `<div class="fb-modal" role="dialog" aria-modal="true">
     <div class="fb-modal-header">
       <h3 id="fb-modal-title"></h3>
-      <button id="fb-modal-close" class="btn-icon" type="button" aria-label="关闭">×</button>
+      <button id="fb-modal-close" class="btn-icon" type="button" aria-label="${t("关闭")}">×</button>
     </div>
     <div id="fb-modal-body" class="fb-modal-body"></div>
   </div>`;
@@ -126,7 +127,7 @@ export function initFeedbackUI({ onTreeChanged } = {}) {
   void refreshFeedbackSummary();
 }
 
-function renderFeedbackCard() {
+export function renderFeedbackCard() {
   const box = document.getElementById('s3-feedback-panel');
   if (!box) return;
   const s = fbState.summary;
@@ -143,10 +144,10 @@ function renderFeedbackCard() {
   if (!novelGroups.length && !fpPatterns.length && !(s.custom_pattern_ids || []).length) {
     box.hidden = false;
     box.innerHTML = `<div class="fb-header">
-      <h3>回流到检测树</h3>
-      <span class="side-meta">复核后自动汇总</span>
+      <h3>${t("回流到检测树")}</h3>
+      <span class="side-meta">${t("复核后自动汇总")}</span>
     </div>
-    <p class="side-meta fb-empty">在上方点「确认攻击（其他/未知新型攻击）」或「误报放行」后，系统会自动归组新攻击或给出误报优化方案。</p>`;
+    <p class="side-meta fb-empty">${t("在上方点「确认攻击（其他/未知新型攻击）」或「误报放行」后，系统会自动归组新攻击或给出误报优化方案。")}</p>`;
     return;
   }
 
@@ -154,12 +155,12 @@ function renderFeedbackCard() {
 
   for (const grp of novelGroups) {
     const readyCls = grp.ready_to_add ? 'fb-pill-ready' : 'fb-pill-wait';
-    const btnText = grp.ready_to_add ? '查看并加入树' : '查看草案';
+    const btnText = grp.ready_to_add ? t("查看并加入树") : t("查看草案");
     rows.push(`<div class="fb-row">
       <div class="fb-row-info">
-        <span class="fb-pill ${readyCls}">新攻击</span>
-        <strong>${esc(grp.suggested_label)}（${grp.count} 张）</strong>
-        <span class="side-meta">${grp.proposal ? esc(grp.proposal.rule_text) : '继续积累中'}</span>
+        <span class="fb-pill ${readyCls}">${t("新攻击")}</span>
+        <strong>${t("{0}（{1} 张）", esc(grp.suggested_label), grp.count)}</strong>
+        <span class="side-meta">${grp.proposal ? esc(grp.proposal.rule_text) : t("继续积累中")}</span>
       </div>
       <button type="button" class="btn-sm fb-btn-novel" data-group-id="${esc(grp.group_id)}">${btnText}</button>
     </div>`);
@@ -167,25 +168,25 @@ function renderFeedbackCard() {
 
   for (const [pid, st] of fpPatterns.slice(0, 6)) {
     const statusTag = st.is_disabled
-      ? '<span class="fb-pill fb-pill-muted">已停用</span>'
+      ? `<span class="fb-pill fb-pill-muted">${t("已停用")}</span>`
       : st.needs_optimization
-        ? '<span class="fb-pill fb-pill-warn">误报偏高</span>'
-        : '<span class="fb-pill fb-pill-info">已记录</span>';
+        ? `<span class="fb-pill fb-pill-warn">${t("误报偏高")}</span>`
+        : `<span class="fb-pill fb-pill-info">${t("已记录")}</span>`;
     const label = window.__patternLabelById?.(pid) || pid;
     rows.push(`<div class="fb-row">
       <div class="fb-row-info">
         ${statusTag}
         <strong>${esc(label)}</strong>
-        <span class="side-meta">确认 ${st.confirmed || 0} · 误报 ${st.false_positive || 0}</span>
+        <span class="side-meta">${t("确认 {0} · 误报 {1}", st.confirmed || 0, st.false_positive || 0)}</span>
       </div>
-      <button type="button" class="btn-sm fb-btn-opt" data-pid="${esc(pid)}">一键优化</button>
+      <button type="button" class="btn-sm fb-btn-opt" data-pid="${esc(pid)}">${t("一键优化")}</button>
     </div>`);
   }
 
   box.hidden = false;
   box.innerHTML = `<div class="fb-header">
-    <h3>回流到检测树</h3>
-    <span class="side-meta">已积累 ${s.total_cases || 0} 条复核案例</span>
+    <h3>${t("回流到检测树")}</h3>
+    <span class="side-meta">${t("已积累 {0} 条复核案例", s.total_cases || 0)}</span>
   </div>
   <div class="fb-rows">${rows.join('')}</div>`;
 
@@ -209,33 +210,33 @@ export function openNovelGroupModal(grp) {
   const prop = grp.proposal;
   const thumbs = (grp.samples || []).map((s) => `
     <div class="fb-thumb">
-      ${s.image_url ? `<img src="${esc(s.image_url)}" alt="${esc(s.sample_name)}" />` : '<div class="fb-thumb-empty">无预览</div>'}
+      ${s.image_url ? `<img src="${esc(s.image_url)}" alt="${esc(s.sample_name)}" />` : `<div class="fb-thumb-empty">${t("无预览")}</div>`}
       <span title="${esc(s.sample_name)}">${esc(s.sample_name)}</span>
     </div>
   `).join('');
 
   const ivNote = grp.common_interventions?.length
-    ? `<div class="fb-meta-line">Step 3 常见有效干预：<strong>${esc(grp.common_interventions.join('、'))}</strong></div>`
+    ? `<div class="fb-meta-line">${t("常见有效干预：")} <strong>${esc(grp.common_interventions.map((label) => t(label)).join(t("、")))}</strong></div>`
     : '';
 
   const propHtml = prop
     ? `<div class="fb-proposal-box">
-        <div><strong>系统自动归纳依据：</strong>${esc(prop.rule_text)}</div>
-        <div><strong>回测参考效果：</strong>本组新攻击命中 <strong>${prop.backtest.tp}/${prop.backtest.pos_total}</strong>，内置正常图误报 <strong>${prop.backtest.fp}/${prop.backtest.neg_total}</strong></div>
+        <div><strong>${t("系统自动归纳依据：")}</strong>${esc(prop.rule_text)}</div>
+        <div><strong>${t("回测参考效果：")}</strong>${t("本组新攻击命中")} <strong>${prop.backtest.tp}/${prop.backtest.pos_total}</strong>${t("，内置正常图误报")} <strong>${prop.backtest.fp}/${prop.backtest.neg_total}</strong></div>
       </div>`
-    : `<div class="fb-proposal-box">样本特征不足，建议继续在 Step 3 积累几张同类样本后再生成节点。</div>`;
+    : `<div class="fb-proposal-box">${t("样本特征不足。请继续复核同类样本，再生成节点。")}</div>`;
 
-  const body = openModal(`发现疑似新攻击（共 ${grp.count} 张）`, `
+  const body = openModal(t("发现疑似新攻击（共 {0} 张）", grp.count), `
     <div class="fb-thumbs">${thumbs}</div>
     ${ivNote}
     ${propHtml}
     <div class="fb-name-row">
-      <label for="fb-new-pattern-name">节点名称（可直接用默认名）</label>
+      <label for="fb-new-pattern-name">${t("节点名称（可直接用默认名）")}</label>
       <input id="fb-new-pattern-name" type="text" value="${esc(grp.suggested_label)}" />
     </div>
     <div class="fb-modal-actions">
-      <button type="button" class="btn-sm" id="fb-cancel-btn">先暂存继续积累</button>
-      <button type="button" class="btn-primary" id="fb-confirm-add-btn" ${prop ? '' : 'disabled'}>一键加入检测树</button>
+      <button type="button" class="btn-sm" id="fb-cancel-btn">${t("先暂存继续积累")}</button>
+      <button type="button" class="btn-primary" id="fb-confirm-add-btn" ${prop ? '' : 'disabled'}>${t("一键加入检测树")}</button>
     </div>
     <div id="fb-modal-msg" class="fb-modal-msg"></div>
   `);
@@ -248,7 +249,7 @@ export function openNovelGroupModal(grp) {
     const addBtn = body.querySelector('#fb-confirm-add-btn');
     const label = (nameInput.value || '').trim() || grp.suggested_label;
     addBtn.disabled = true;
-    msgEl.textContent = '正在加入检测树并更新依赖...';
+    msgEl.textContent = t("正在加入检测树并更新依赖...");
     try {
       const res = await fetch('/api/detection/feedback/patterns/new', {
         method: 'POST',
@@ -261,24 +262,24 @@ export function openNovelGroupModal(grp) {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error?.message || '添加失败');
+      if (!res.ok) throw new Error(data?.error?.message || t("添加失败"));
       fbState.summary = data.summary || fbState.summary;
       renderFeedbackCard();
       if (fbState.onTreeChanged) await fbState.onTreeChanged({ addedPattern: data.pattern });
       closeModal();
     } catch (err) {
-      msgEl.textContent = `添加失败：${err.message}`;
+      msgEl.textContent = t("添加失败：{0}", err.message);
       addBtn.disabled = false;
     }
   });
 }
 
 export async function openOptimizeModal(patternId) {
-  const body = openModal('模式规则一键优化', '<p class="side-meta">正在对比真攻击与误报特征，生成优化方案...</p>');
+  const body = openModal(t("模式规则一键优化"), `<p class="side-meta">${t("正在对比真攻击与误报特征，生成优化方案...")}</p>`);
   try {
     const res = await fetch(`/api/detection/feedback/patterns/${encodeURIComponent(patternId)}/optimize`);
     const data = await res.json();
-    if (!res.ok) throw new Error(data?.error?.message || '无法生成优化方案');
+    if (!res.ok) throw new Error(data?.error?.message || t("无法生成优化方案"));
 
     const optsHtml = (data.options || []).map((opt, idx) => `
       <label class="fb-opt-card">
@@ -292,14 +293,14 @@ export async function openOptimizeModal(patternId) {
     `).join('');
 
     body.innerHTML = `
-      <div class="fb-meta-line"><strong>${esc(data.label)}</strong> · 当前规则：${esc(data.current_rule_text)}</div>
-      <div class="fb-meta-line">案例库统计：已确认攻击 <strong>${data.confirmed_count}</strong> 张 · 已核实误报 <strong>${data.fp_count}</strong> 张</div>
+      <div class="fb-meta-line"><strong>${esc(data.label)}</strong> ${t("· 当前规则：{0}", esc(data.current_rule_text))}</div>
+      <div class="fb-meta-line">${t("案例库统计：已确认攻击")} <strong>${data.confirmed_count}</strong> ${t("张 · 已核实误报")} <strong>${data.fp_count}</strong> ${t("张")}</div>
       <div class="fb-opt-list">${optsHtml}</div>
       <div class="fb-modal-actions">
-        ${data.can_undo ? '<button type="button" class="btn-sm" id="fb-undo-btn">撤销上次修改</button>' : '<span></span>'}
+        ${data.can_undo ? `<button type="button" class="btn-sm" id="fb-undo-btn">${t("撤销上次修改")}</button>` : '<span></span>'}
         <div style="display:flex;gap:8px">
-          <button type="button" class="btn-sm" id="fb-opt-cancel">取消</button>
-          <button type="button" class="btn-primary" id="fb-opt-apply">应用所选方案</button>
+          <button type="button" class="btn-sm" id="fb-opt-cancel">${t("取消")}</button>
+          <button type="button" class="btn-primary" id="fb-opt-apply">${t("应用所选方案")}</button>
         </div>
       </div>
       <div id="fb-modal-msg" class="fb-modal-msg"></div>
@@ -308,17 +309,17 @@ export async function openOptimizeModal(patternId) {
     body.querySelector('#fb-opt-cancel').addEventListener('click', closeModal);
     body.querySelector('#fb-undo-btn')?.addEventListener('click', async () => {
       const msgEl = body.querySelector('#fb-modal-msg');
-      msgEl.textContent = '正在撤销上次修改...';
+      msgEl.textContent = t("正在撤销上次修改...");
       try {
         const uRes = await fetch(`/api/detection/feedback/patterns/${encodeURIComponent(patternId)}/undo`, { method: 'POST' });
         const uData = await uRes.json();
-        if (!uRes.ok) throw new Error(uData?.error?.message || '撤销失败');
+        if (!uRes.ok) throw new Error(uData?.error?.message || t("撤销失败"));
         fbState.summary = uData.summary || fbState.summary;
         renderFeedbackCard();
         if (fbState.onTreeChanged) await fbState.onTreeChanged({ undonePatternId: patternId });
         closeModal();
       } catch (err) {
-        msgEl.textContent = `撤销失败：${err.message}`;
+        msgEl.textContent = t("撤销失败：{0}", err.message);
       }
     });
 
@@ -329,7 +330,7 @@ export async function openOptimizeModal(patternId) {
       const msgEl = body.querySelector('#fb-modal-msg');
       const applyBtn = body.querySelector('#fb-opt-apply');
       applyBtn.disabled = true;
-      msgEl.textContent = '正在更新检测树规则...';
+      msgEl.textContent = t("正在更新检测树规则...");
       try {
         const aRes = await fetch(`/api/detection/feedback/patterns/${encodeURIComponent(patternId)}/apply`, {
           method: 'POST',
@@ -337,17 +338,17 @@ export async function openOptimizeModal(patternId) {
           body: JSON.stringify({ action: opt.action, rule: opt.rule, note: opt.title }),
         });
         const aData = await aRes.json();
-        if (!aRes.ok) throw new Error(aData?.error?.message || '应用失败');
+        if (!aRes.ok) throw new Error(aData?.error?.message || t("应用失败"));
         fbState.summary = aData.summary || fbState.summary;
         renderFeedbackCard();
         if (fbState.onTreeChanged) await fbState.onTreeChanged({ updatedPatternId: patternId });
         closeModal();
       } catch (err) {
-        msgEl.textContent = `应用失败：${err.message}`;
+        msgEl.textContent = t("应用失败：{0}", err.message);
         applyBtn.disabled = false;
       }
     });
   } catch (err) {
-    body.innerHTML = `<p style="color:#e11d48">加载失败：${esc(err.message)}</p>`;
+    body.innerHTML = `<p style="color:#e11d48">${t("加载失败：{0}", esc(err.message))}</p>`;
   }
 }
